@@ -1,5 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isPublicApiPath } from './public-api-paths';
+
+const mock = vi.hoisted(() => ({ createServerClient: vi.fn(), getUser: vi.fn() }));
+vi.mock('@supabase/ssr', () => ({ createServerClient: mock.createServerClient }));
+import { updateSession } from './middleware';
+
+describe('Supabase middleware Auth availability', () => {
+ beforeEach(() => {
+  vi.resetAllMocks();
+  mock.createServerClient.mockReturnValue({ auth: { getUser: mock.getUser } });
+ });
+ it('lets only the exact credential POST authenticate in its own handler', async () => {
+  const response = await updateSession(new NextRequest('https://rkj.one/api/auth/login', { method: 'POST' }));
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+  expect(mock.getUser).not.toHaveBeenCalled();
+ });
+ it('does not mistake a temporary Auth error for a session that must sign in again', async () => {
+  mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 504 } });
+  const api = await updateSession(new NextRequest('https://rkj.one/api/pos/device'));
+  expect(api.status).toBe(503);
+  expect(await api.json()).toMatchObject({ code: 'AUTH_SERVICE_UNAVAILABLE' });
+  const page = await updateSession(new NextRequest('https://rkj.one/pos'));
+  expect(new URL(page.headers.get('location')!).searchParams.get('error')).toBe('auth_unavailable');
+ });
+ it('still denies a request with no valid user or session', async () => {
+  mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
+  const response = await updateSession(new NextRequest('https://rkj.one/api/pos/device'));
+  expect(response.status).toBe(401);
+ });
+});
 
 describe('Supabase middleware public API allowlist', () => {
  it('allows only the exact public release metadata route', () => {

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/types/database';
 import { verifyKioskBypassToken } from '@/lib/pos/kiosk-token';
+import { AUTH_UNAVAILABLE_MESSAGE, isTemporaryAuthFailure } from '@/lib/auth/errors';
 import { isDashboardRouteAllowed } from '@/lib/auth/route-access';
 import { isPublicApiPath } from './public-api-paths';
 
@@ -19,6 +20,10 @@ type MiddlewareProfile = {
 
 export async function updateSession(request: NextRequest) {
  let supabaseResponse = NextResponse.next({ request });
+ const pathname = request.nextUrl.pathname;
+ // The exact login handler validates credentials and profile itself. An old
+ // session must not preempt this POST or add another Auth call during an outage.
+ if (pathname === '/api/auth/login' && request.method === 'POST') return supabaseResponse;
 
  const supabase = createServerClient<Database>(
  process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -40,9 +45,9 @@ export async function updateSession(request: NextRequest) {
 
  const {
  data: { user },
+ error: authError,
  } = await supabase.auth.getUser();
 
- const pathname = request.nextUrl.pathname;
  const isApiRoute = pathname.startsWith('/api/');
  const isPublicApiRoute = isPublicApiPath(pathname);
  const isPublicAsset =
@@ -58,6 +63,22 @@ export async function updateSession(request: NextRequest) {
  pathname === '/privacy' ||
  isPublicAsset ||
  isPublicApiRoute;
+
+ if (!user && !isPublicRoute && isTemporaryAuthFailure(authError)) {
+ if (isApiRoute) {
+  // The client redirects on 401. A temporary outage is not an invalid session.
+  return NextResponse.json({ error: AUTH_UNAVAILABLE_MESSAGE, code: 'AUTH_SERVICE_UNAVAILABLE' }, {
+   status: 503,
+   headers: { 'Cache-Control': 'private, no-store' },
+  });
+ }
+ const url = request.nextUrl.clone();
+ url.pathname = '/login';
+ url.search = '';
+ url.searchParams.set('redirect', pathname);
+ url.searchParams.set('error', 'auth_unavailable');
+ return NextResponse.redirect(url);
+ }
 
  const isChangePasswordRoute =
  pathname === CHANGE_PASSWORD_PATH || pathname.startsWith(CHANGE_PASSWORD_API);

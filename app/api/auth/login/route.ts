@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 
+import { AUTH_UNAVAILABLE_MESSAGE, isTemporaryAuthFailure } from '@/lib/auth/errors';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
-import { createClient } from '@/lib/supabase/server';
+import { createLoginClient } from '@/lib/supabase/server';
 
 type LoginBody = {
   email?: unknown;
@@ -26,7 +27,10 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = (await request.json().catch(() => ({}))) as LoginBody;
+  const rawBody: unknown = await request.json().catch(() => null);
+  const body: LoginBody = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+    ? rawBody as LoginBody
+    : {};
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
 
@@ -34,32 +38,44 @@ export async function POST(request: Request) {
     return json({ error: 'Email atau kata laluan tidak sah.' }, 400);
   }
 
-  const supabase = await createClient();
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  try {
+    const { supabase, commitSession } = await createLoginClient();
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-  if (authError || !authData.user) {
-    return json({ error: authError?.message ?? 'Log masuk tidak berjaya.' }, 401);
+    if (isTemporaryAuthFailure(authError)) {
+      return json({ error: AUTH_UNAVAILABLE_MESSAGE, code: 'AUTH_SERVICE_UNAVAILABLE' }, 503);
+    }
+    if (authError?.status === 429) {
+      return json({ error: 'Terlalu banyak percubaan. Cuba semula selepas beberapa minit.' }, 429);
+    }
+    if (authError || !authData.user || !authData.session) {
+      return json({
+        error: authError?.code === 'email_not_confirmed'
+          ? 'Email belum disahkan. Hubungi admin HQ.'
+          : 'Email atau kata laluan tidak betul.',
+      }, 401);
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, status')
+      .eq('id', authData.user.id)
+      .maybeSingle();
+
+    // An unsuccessful profile lookup is not a missing or inactive account.
+    // Leave incoming cookies and any other device sessions untouched.
+    if (profileError) {
+      return json({ error: AUTH_UNAVAILABLE_MESSAGE, code: 'PROFILE_SERVICE_UNAVAILABLE' }, 503);
+    }
+    if (!profile) return json({ error: 'Profil pengguna tidak ditemui.' }, 403);
+    if (profile.status !== 'ACTIVE') return json({ error: 'Akaun tidak aktif.' }, 403);
+
+    commitSession();
+    return json({ success: true, role: profile.role });
+  } catch {
+    return json({ error: AUTH_UNAVAILABLE_MESSAGE, code: 'AUTH_SERVICE_UNAVAILABLE' }, 503);
   }
-
-  const { data: rawProfile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role, status')
-    .eq('id', authData.user.id)
-    .maybeSingle();
-  const profile = rawProfile as { role: string; status: string } | null;
-
-  if (profileError || !profile) {
-    await supabase.auth.signOut();
-    return json({ error: 'Profil pengguna tidak ditemui.' }, 403);
-  }
-
-  if (profile.status !== 'ACTIVE') {
-    await supabase.auth.signOut();
-    return json({ error: 'Akaun tidak aktif.' }, 403);
-  }
-
-  return json({ success: true, role: profile.role });
 }

@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { mapAuthError, safeRedirectPath } from "@/lib/auth/errors";
+import { AUTH_UNAVAILABLE_MESSAGE, mapAuthError, safeRedirectPath } from "@/lib/auth/errors";
 import { COMPANY } from "@/lib/brand/company";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { StaffSchedulePanel } from "@/components/shifts/staff-schedule-panel";
@@ -35,13 +35,18 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const redirect = safeRedirectPath(searchParams.get("redirect"));
   const deviceEnrolled = searchParams.get("device_enrolled") === "1";
+  const redirectError = searchParams.get("error");
   const { t } = useLanguage();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    redirectError === "auth_unavailable" || redirectError === "profile_unavailable"
+      ? AUTH_UNAVAILABLE_MESSAGE
+      : null,
+  );
   const [showSchedule, setShowSchedule] = useState(false);
   const [isStaffLogin, setIsStaffLogin] = useState(false);
 
@@ -78,10 +83,10 @@ export function LoginForm() {
     const deviceResponse = await fetch("/api/pos/device", {
       credentials: "include",
       cache: "no-store",
-    });
-    if (deviceResponse.ok) {
-      const deviceContext = await deviceResponse.json();
-      if (deviceContext.mode === 'PRODUCTION') {
+    }).catch(() => null);
+    if (deviceResponse?.ok) {
+      const deviceContext = await deviceResponse.json().catch(() => null);
+      if (deviceContext?.mode === 'PRODUCTION') {
         router.replace('/pos');
         router.refresh();
         return;
