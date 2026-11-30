@@ -250,6 +250,7 @@ async function DashboardOpsPanels({
  overview={posOverview}
  actionHref={role === 'FINANCE' ? '/finance' : '/pos'}
  actionLabel={role === 'FINANCE' ? 'Buka Kewangan' : 'Buka POS'}
+ showDetails={role !== 'FINANCE'}
  />)}
  {fleetOverview && <FleetOverviewSection fleetOverview={fleetOverview} />}
  </div>)}

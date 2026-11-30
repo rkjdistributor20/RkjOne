@@ -6,6 +6,12 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
 
 ## Laporan operasi POS
 
+- Read an open branch and an existing closed shift. Cross-check stock
+  units/freshness, MYT staff times, persisted close amounts and separate
+  menu units, stock deductions, and late confirmations. Check denied
+  cross-branch access, missing data and duplicate callbacks. Do not close
+  a real shift or create a payment to verify the read paths.
+
 - Compare Owner/Admin totals against the sum of the authorized branch,
   MYT day, cashier-in-shift and transaction views. Advance a page and ensure
   global totals do not change. Test CSV with exactly the same filters.

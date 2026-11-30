@@ -6,6 +6,8 @@ import { closeShift, fetchShiftMembers } from '@/lib/pos/api';
 import { formatRM } from '@/lib/pos/utils';
 import { mytDateTime, parseMytLocalDateTime } from '@/lib/myt';
 import type { PosShiftStaffMember } from '@/lib/pos/types';
+import type { ShiftReportTarget } from '@/lib/pos/shift-report';
+import { ShiftReportDialog } from '@/components/pos/operations-details';
 import { usePosStore } from '@/stores/pos-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +47,7 @@ export function CloseShiftDialog({
  const [notes, setNotes] = useState('');
  const [loading, setLoading] = useState(false);
  const [activeMembers, setActiveMembers] = useState<PosShiftStaffMember[]>([]);
+ const [closedReport, setClosedReport] = useState<ShiftReportTarget | null>(null);
 
  const expectedCash = shift
  ? Number(shift.opening_cash) + Number(shift.total_cash)
@@ -120,6 +123,7 @@ export function CloseShiftDialog({
  }
  onOpenChange(false);
  onSuccess();
+ if (branchId) setClosedReport({ branchId, shiftId: shift.id });
  } catch (err) {
  toast.error(err instanceof Error ? err.message : 'Gagal tutup syif');
  } finally {
@@ -128,6 +132,7 @@ export function CloseShiftDialog({
  }
 
  return (
+ <>
  <Dialog open={open} onOpenChange={onOpenChange}>
  <DialogContent>
  <DialogHeader>
@@ -228,5 +233,7 @@ export function CloseShiftDialog({
  </Button>
  </DialogFooter>
  </DialogContent>
- </Dialog>);
+ </Dialog>
+ <ShiftReportDialog target={closedReport} onClose={() => setClosedReport(null)} />
+ </>);
 }

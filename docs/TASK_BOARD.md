@@ -6,6 +6,11 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## Laporan operasi POS
 
+- POS Hari Ini and AM branch details show current kiosk stock and actual
+  staff POS sessions on demand. A read-only close report links from POS
+  after normal closure and from Laporan Operasi. No schema, payment, POS
+  close-rule, or native-app changes.
+
 - Ringkasan, Harian, Syif & Staf, Perlu Tindakan and receipt drill-down
   share one scoped report calculation with CSV. Existing operational tools,
   payment approvals and AM branch grants remain unchanged.

@@ -7,6 +7,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { labelFor, PAYMENT_METHOD_LABELS } from '@/lib/ui/labels';
 import { SectionCard } from '@/components/shared/module-ui';
+import { BranchPosDetails } from '@/components/pos/operations-details';
 
 function formatRM(amount: number) {
  return `RM ${amount.toLocaleString('ms-MY', { minimumFractionDigits: 2 })}`;
@@ -24,10 +25,12 @@ export function PosOverviewPanel({
  overview,
  actionHref = '/pos',
  actionLabel = 'Buka POS',
+ showDetails = true,
 }: {
  overview: PosOverview;
  actionHref?: string;
  actionLabel?: string;
+ showDetails?: boolean;
 }) {
  const hasActivity =
  overview.transactions_today > 0 || overview.open_shifts > 0;
@@ -81,6 +84,7 @@ export function PosOverviewPanel({
  <span className="ml-1 text-xs text-muted-foreground">
  ({b.branch_code})
  </span>
+ {showDetails && <div><BranchPosDetails branchId={b.branch_id} branchName={b.branch_name} /></div>}
  </td>
  <td className="px-3 py-2 text-right tabular-nums">
  {formatRM(b.total_sales)}

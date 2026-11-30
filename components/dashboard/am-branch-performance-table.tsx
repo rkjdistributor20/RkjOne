@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatRM } from '@/components/shared/module-ui';
+import { BranchPosDetails } from '@/components/pos/operations-details';
 
 type Period = 'day' | 'week' | 'month';
 
@@ -166,6 +167,7 @@ export function AmBranchPerformanceTable({ rows }: AmBranchPerformanceTableProps
  <span className="text-muted-foreground">
  {b.staff_clocked_in_today}/{b.staff_count} staf hadir
  </span>
+ <BranchPosDetails branchId={b.branch_id} branchName={b.branch_name} />
  </div>
  </td>
  </tr>);

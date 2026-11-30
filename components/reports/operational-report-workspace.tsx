@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, BarChart3, CalendarDays, ClipboardList, Users } from 'lucide-react';
 import { ModuleHeader, ModuleLayout, moduleTabsTriggerClass } from '@/components/shared/module-ui';
 import { Button } from '@/components/ui/button';
+import { ShiftReportDialog } from '@/components/pos/operations-details';
+import type { ShiftReportTarget } from '@/lib/pos/shift-report';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { OperationsReportFilters, OperationsReportRow } from '@/lib/reports/operations-types';
 import { ActiveFilters, FilterBar } from './operations/filters';
@@ -41,6 +43,7 @@ export function OperationalReportWorkspace({
  const [resetDates, setResetDates] = useState(0);
  const [focusVersion, setFocusVersion] = useState(0);
  const [receipt, setReceipt] = useState<{ id: string; opener: HTMLButtonElement; open: boolean }>();
+ const [closedReport, setClosedReport] = useState<ShiftReportTarget | null>(null);
  const panelHeading = useRef<HTMLHeadingElement>(null);
  const drill = drills.at(-1);
  const tab = drill?.tab ?? selection.tab;
@@ -119,6 +122,9 @@ export function OperationalReportWorkspace({
    });
   },
   receipt: openReceipt,
+  closure: filters.data === 'trial' ? undefined : (row) => {
+   if (row.branch_id && row.shift_id) setClosedReport({ branchId: row.branch_id, shiftId: row.shift_id });
+  },
   allowFinanceReview: !isArea,
  };
  const refresh = () => setRevision((n) => n + 1);
@@ -223,5 +229,6 @@ export function OperationalReportWorkspace({
   </Tabs>
   <ReceiptDialog transactionId={receipt?.open ? receipt.id : null} filters={filters} opener={receipt?.opener}
    close={() => setReceipt((current) => current ? { ...current, open: false } : current)} />
+  <ShiftReportDialog target={closedReport} onClose={() => setClosedReport(null)} />
  </ModuleLayout>;
 }

@@ -17,6 +17,7 @@ export type RowActions = {
  day: RowAction;
  staff: RowAction;
  shift: RowAction;
+ closure?: RowAction;
  receipt: RowAction;
  allowFinanceReview: boolean;
 };
@@ -229,6 +230,8 @@ export function columnsFor(view: View, actions: RowActions): Column<Row>[] {
     { id: 'shift', label: 'Syif', value: (r) => r.shift_number, cell: (r) =>
      <div className="min-w-32">{openRow(shiftLabel(r), 'Lihat transaksi syif ini', r, r.shift_id ? actions.shift : undefined)}
       <span className={muted}>{statusLabel(r.shift_status)}</span>
+      {r.shift_status === 'CLOSED' && r.shift_id && r.branch_id && actions.closure &&
+       openRow('Lihat Penutupan', 'Lihat ringkasan penutupan syif ini', r, actions.closure)}
      </div> },
     { id: 'planned', label: 'Dirancang (MYT)', value: (r) => r.planned_start, cell: (r) =>
      <Pair a="Mula" av={time(r.planned_start)} b="Tamat" bv={time(r.planned_end)} /> },

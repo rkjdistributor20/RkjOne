@@ -2,6 +2,17 @@
 
 ## Laporan operasi POS
 
+- `GET /api/pos/branch-overview?branch_id=<uuid>` returns the current kiosk
+  balance, its source timestamp, staffed POS sessions for the open shift
+  and the latest closed operational shift. POS managers only; AM remains
+  branch-scoped. Missing or ambiguous stock data is not reported as zero.
+- `GET /api/pos/shift-report?branch_id=<uuid>&shift_id=<uuid>` reads one
+  closed operational shift. Managers are branch-scoped; ordinary staff
+  can read only a shift they closed in their branch. Returns at-close
+  figures, recorded POS sessions, sold menu units, inventory movements and
+  separate later adjustments. Legacy cutoffs without a saved snapshot are
+  flagged. Both responses are private and not cached.
+
 `GET /api/reports/operations` is a read-only workspace for Owner/Admin
 (`SUPER_ADMIN` and `ADMIN`) and Area Manager. `view` selects `summary`,
 `daily`, `shifts`, `actions`, `transactions`, or `receipt`. The same
