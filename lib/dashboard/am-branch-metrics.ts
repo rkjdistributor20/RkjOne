@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mytDate, mytWeekStart } from '@/lib/myt';
+import { readMytPosRollups } from '@/lib/pos/myt-rollups';
 
 export type BranchMetricsRow = {
  branch_id: string;
@@ -48,12 +49,16 @@ export async function getAreaManagerBranchMetrics(
  const [branchesRes, summariesRes, shiftsRes, staffRes, attendanceRes] =
  await Promise.all([
  supabase.from('branches').select('id, branch_code, branch_name').eq('organization_id', orgId).in('id', branchIds).eq('status', 'ACTIVE').order('branch_code'),
- supabase.from('pos_operational_daily_summaries').select('branch_id, summary_date, total_sales, transaction_count').eq('organization_id', orgId).in('branch_id', branchIds).gte('summary_date', weekStart < monthStart ? weekStart : monthStart).lte('summary_date', today),
- supabase.from('pos_shifts').select('branch_id').eq('organization_id', orgId).eq('status', 'OPEN').in('branch_id', branchIds),
+ readMytPosRollups(supabase, orgId, branchIds, weekStart < monthStart ? weekStart : monthStart, today),
+ supabase.from('pos_operational_shifts').select('branch_id').eq('organization_id', orgId).eq('status', 'OPEN').in('branch_id', branchIds),
  supabase.from('staff').select('branch_id').eq('organization_id', orgId).eq('status', 'ACTIVE').in('branch_id', branchIds),
  supabase.from('attendance_records').select('branch_id, staff_id').eq('organization_id', orgId).eq('attendance_date', today).in('branch_id', branchIds),
  ]);
 
+ if (summariesRes.error) {
+  console.error('[am-branch-metrics] MYT rollup unavailable', summariesRes.error.code);
+  return [];
+ }
  const branches = branchesRes.data ?? [];
  const summaries = (summariesRes.data ?? []) as SummaryRow[];
  const openShifts = new Set((shiftsRes.data ?? []).map((s) => s.branch_id as string));
@@ -105,8 +110,10 @@ export async function getAreaManagerBranchMetrics(
  salesWeekBeforeToday += sales;
  }
  }
- salesMonth += sales;
- txnMonth += txn;
+ if (r.summary_date >= monthStart) {
+  salesMonth += sales;
+  txnMonth += txn;
+ }
  }
 
  const avgDailyWeek =

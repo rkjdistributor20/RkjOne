@@ -12,6 +12,9 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 - Production verification: compare actual ledger rows without creating test
   sales or payments. Tablet version telemetry is not a data-completeness
   signal. Native Android release only if the native shell changes.
+- AM/HQ and new Finance reports use bounded MYT ledger rollups. Existing
+  Finance snapshots retain their basis label; reconcile old reports before
+  operational use, with no automatic generation during rollout.
 
 ## AM operations matrix
 

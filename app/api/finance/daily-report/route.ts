@@ -16,7 +16,7 @@ export async function GET(request: Request) {
  const supabase = await createClient();
  const { data, error } = await supabase.from('daily_financial_reports').select(`
  id, report_date, total_qr, total_cash_collected,
- total_banked, total_verified, outstanding_cash,
+ total_banked, total_verified, outstanding_cash, basis:report_data->>basis,
  branch:branches(branch_name)
  `).eq('organization_id', profile.organization_id).order('report_date', { ascending: false }).limit(limit);
 

@@ -298,3 +298,7 @@ Current review findings to fix before UI/external integration:
 - Under UTC and a different client timezone, check both sides of MYT midnight,
   a month/week rollover, shift close input conversion and date-only batch labels.
   Do not trigger a live payment or change prior transactions for this check.
+- Run `supabase/tests/myt_management_finance_rollups_local.mjs` against disposable
+  PostgreSQL. Compare totals with Operations, including scoped branches,
+  unverified and late QR, accepted deposits and idempotent report generation.
+  In production only read rollup values and report metadata during verification.

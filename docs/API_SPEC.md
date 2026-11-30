@@ -579,6 +579,10 @@ of browser or server timezone. Stored instants and Fiuu payloads stay unchanged.
 `GET /api/pos/summary` uses the requested MYT date (MYT today by default) and
 reads operational transactions within [MYT midnight, next MYT midnight), not
 the legacy precomputed day totals. Date-only fields retain their original label.
-Legacy database summaries used by some HQ/AM cards and generated Finance reports
-are not reclassified by this web release. Reconcile their UTC/MYT day buckets
-against the immutable operational ledger before changing their accounting basis.
+AM/HQ rollups and new daily Finance reports read `read_myt_pos_rollups`. It
+groups the original checkout by MYT day, excludes registered trials, scopes
+the organization/branches, and counts only exact confirmed QR tender.
+Existing saved Finance reports are labeled legacy unless they carry
+`MYT_LEDGER_V1`; deployment does not backfill them or modify any POS ledger row.
+Only an explicit Finance generation writes a report. Bank totals use the MYT
+banked day and a valid original collection/branch link.

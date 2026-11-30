@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
-import { mytDate, mytDayRange, mytWeekStart } from '@/lib/myt';
+import { mytDate, mytDayRange } from '@/lib/myt';
+import { readMytPosRollups } from '@/lib/pos/myt-rollups';
 import type { DashboardStats } from '@/types/database';
 import { fetchKioskOverviewForBranches } from '@/lib/inventory/kiosk-overview-data';
 
@@ -81,17 +82,6 @@ async function getDashboardSnapshotViaRpc(
  return data ? normalizeDashboardSnapshot(data, orgId) : null;
 }
 
-function getDashboardDateWindow() {
- const now = new Date();
- const today = mytDate(now);
-
- return {
-  today,
-  weekStart: mytWeekStart(now),
-  monthStart: `${today.slice(0, 8)}01`,
- };
-}
-
 export function hydrateDashboardStatsStockCounts(
  stats: DashboardStats,
  kioskOverview: KioskOverviewSnapshot): DashboardStats {
@@ -135,37 +125,8 @@ export async function getDashboardStats(
  stockCountsPromise,
  ]);
 
- if (snapshot) {
-  return snapshotKioskOverview
-  ? hydrateDashboardStatsStockCounts(snapshot, snapshotKioskOverview)
-  : snapshot;
- }
-
- const { today, weekStart, monthStart } = getDashboardDateWindow();
-
- const [todayRes, weekRes, monthRes, approvalsRes, kioskOverview] = await Promise.all([
- supabase.from('pos_operational_daily_summaries').select('total_sales').eq('organization_id', orgId).eq('summary_date', today).in('branch_id', branchIds),
- supabase.from('pos_operational_daily_summaries').select('total_sales').eq('organization_id', orgId).gte('summary_date', weekStart).in('branch_id', branchIds),
- supabase.from('pos_operational_daily_summaries').select('total_sales').eq('organization_id', orgId).gte('summary_date', monthStart).in('branch_id', branchIds),
- supabase.from('approval_requests').select('*', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'PENDING').in('branch_id', branchIds),
- Promise.resolve(snapshotKioskOverview),
- ]);
-
- const sum = (rows: Array<{ total_sales?: number }> | null) =>
- (rows ?? []).reduce((n, r) => n + Number(r.total_sales ?? 0), 0);
-
- const stats = {
- organization_id: orgId,
- sales_today: sum(todayRes.data as Array<{ total_sales: number }> | null),
- sales_this_week: sum(weekRes.data as Array<{ total_sales: number }> | null),
- sales_this_month: sum(monthRes.data as Array<{ total_sales: number }> | null),
- pending_approvals: approvalsRes.count ?? 0,
- critical_stock_count: 0,
- low_stock_count: 0,
- outstanding_cash: 0,
- };
-
- return kioskOverview ? hydrateDashboardStatsStockCounts(stats, kioskOverview) : stats;
+ // A failed MYT read must not fall back to the old session-timezone totals.
+ return snapshot && snapshotKioskOverview ? hydrateDashboardStatsStockCounts(snapshot, snapshotKioskOverview) : snapshot;
 }
 
 export type PosBranchSummary = {
@@ -261,7 +222,7 @@ export async function getPosOverview(
  };
  }
 
- let summariesQuery = supabase.from('pos_operational_daily_summaries').select('branch_id, total_sales, transaction_count').eq('organization_id', orgId).eq('summary_date', today);
+ const summariesQuery = readMytPosRollups(supabase, orgId, scopedBranchIds, today, today);
 
  let shiftsQuery = supabase.from('pos_operational_shifts').select('branch_id').eq('organization_id', orgId).eq('status', 'OPEN');
 
@@ -270,7 +231,6 @@ export async function getPosOverview(
  .gte('created_at', range.startIso).lt('created_at', range.endIso).order('created_at', { ascending: false }).limit(5);
 
  if (scopedBranchIds !== null) {
- summariesQuery = summariesQuery.in('branch_id', scopedBranchIds);
  shiftsQuery = shiftsQuery.in('branch_id', scopedBranchIds);
  recentQuery = recentQuery.in('branch_id', scopedBranchIds);
  }
@@ -281,7 +241,8 @@ export async function getPosOverview(
  recentQuery,
  ]);
 
- const summaries = (summariesRes.data ?? []) as DailySummaryRow[];
+ if (summariesRes.error) throw new Error('Ringkasan jualan MYT tidak tersedia');
+ const summaries: DailySummaryRow[] = summariesRes.data ?? [];
  const shifts = (shiftsRes.data ?? []) as OpenShiftRow[];
  const recent = (recentRes.data ?? []) as RecentTransactionRow[];
  const openShiftBranches = new Set(shifts.map((s) => s.branch_id));

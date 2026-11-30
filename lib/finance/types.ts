@@ -88,6 +88,7 @@ export interface CashReconciliation {
 export interface DailyFinancialReport {
  id: string;
  report_date: string;
+ basis: string | null;
  total_qr: number;
  total_cash_collected: number;
  total_banked: number;

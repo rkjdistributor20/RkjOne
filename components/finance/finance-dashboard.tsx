@@ -948,7 +948,7 @@ export function FinanceDashboard() {
  {reports.map((r) => (
  <div key={r.id} className="rounded-lg border p-3 text-sm">
  <div className="flex justify-between">
- <span className="font-medium">{r.report_date}</span>
+ <span className="font-medium">{r.report_date} · {r.basis === 'MYT_LEDGER_V1' ? 'Lejar MYT' : 'Ringkasan lama'}</span>
  <span className="text-muted-foreground">{r.branch?.branch_name ?? 'Org-wide'}</span>
  </div>
  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">

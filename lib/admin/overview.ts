@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mytDate } from '@/lib/myt';
+import { readMytPosRollups } from '@/lib/pos/myt-rollups';
 
 type QueryError = { message: string } | null;
 type QueryResult<T> = { data: T | null; error: QueryError; count?: number | null };
@@ -198,13 +199,8 @@ export async function loadAdminOverview(
  ),
  safeQuery<PosSummaryRow[]>(
  issues,
- 'pos_daily_summaries',
- service
- .from('pos_operational_daily_summaries')
- .select('summary_date,total_sales,total_cash,total_qr,transaction_count,void_count,refund_count')
- .eq('organization_id', organizationId)
- .gte('summary_date', period.monthStart)
- .lte('summary_date', period.today),
+ 'jualan_lejar_myt',
+ readMytPosRollups(service, organizationId, null, period.monthStart, period.today),
  ),
  safeQuery<unknown[]>(
  issues,
