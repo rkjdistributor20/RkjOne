@@ -10,6 +10,7 @@ import {
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
 import {
  buildFiuuVtCallbackHost,
+ buildFiuuVtOrderId,
  type FiuuVtOperation,
 } from '@/lib/pos/fiuu-vt';
 import {
@@ -243,10 +244,13 @@ export async function POST(
  const profile = await getCurrentProfile();
  if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
- const opType = parseOperation(await request.json().catch(() => null));
+ const body: unknown = await request.json().catch(() => null);
+ const opType = parseOperation(body);
  if (!opType) {
   return NextResponse.json({ error: 'Operasi Fiuu VT tidak sah' }, { status: 400 });
  }
+ const originalOrderCheck = opType === 'STATUS'
+  && (body as Record<string, unknown>).original_order_check === true;
 
  const { paymentId } = await context.params;
  const service = createAdminClient();
@@ -296,6 +300,20 @@ export async function POST(
    || !deviceBranchCode
    || paymentBranchCode !== deviceBranchCode) {
    return NextResponse.json({ error: 'Percubaan Fiuu VT bukan milik sesi tablet ini' }, { status: 403 });
+  }
+  if (originalOrderCheck && (detachedStatus
+   || payment.provider_order_id !== buildFiuuVtOrderId(payment.id)
+   || salePayload?.branchId !== payment.branch_id
+   || salePayload?.shiftId !== payment.shift_id
+   || salePayload?.payment_method !== 'QR'
+   || salePayload?.cash_amount !== 0
+   || typeof salePayload.qr_amount !== 'number'
+   || salePayload.qr_amount <= 0
+   || salePayload.qr_amount !== Number(payment.amount_rm))) {
+   return NextResponse.json({
+    error: 'Gunakan sesi asal pada tablet ini atau rujuk HQ untuk semakan transaksi.',
+    mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED',
+   }, { status: 409 });
   }
  } catch (accessError) {
   return NextResponse.json(
@@ -353,18 +371,19 @@ export async function POST(
  const leaseToken = randomUUID();
  let leaseData: unknown;
  let leaseError: { message?: string } | null;
- if (detachedStatus) {
-  const claimReviewStatusLease = service.rpc.bind(service) as unknown as ClaimReviewStatusLeaseRpc;
-  ({ data: leaseData, error: leaseError } = await claimReviewStatusLease(
-   'claim_pos_fiuu_vt_review_status_lease',
-   {
+ const claimReviewStatusLease = () => (
+  (service.rpc.bind(service) as unknown as ClaimReviewStatusLeaseRpc)(
+   'claim_pos_fiuu_vt_review_status_lease', {
     p_payment_id: payment.id,
     p_attempt_id: attemptId,
     p_callback_host: callbackHost,
     p_lease_token: leaseToken,
     p_actor_id: profile.id,
    },
-  ));
+  )
+ );
+ if (detachedStatus) {
+  ({ data: leaseData, error: leaseError } = await claimReviewStatusLease());
  } else {
   const claimLaunchLease = service.rpc.bind(service) as unknown as ClaimLaunchLeaseRpc;
   ({ data: leaseData, error: leaseError } = await claimLaunchLease(
@@ -384,7 +403,22 @@ export async function POST(
    error: 'Lease pelancaran Fiuu VT tidak dapat dituntut',
   }, { status: 400 });
  }
- const decision = parseLeaseDecision(leaseData);
+ let decision = parseLeaseDecision(leaseData);
+ let originalRecoveryLease = false;
+ if (originalOrderCheck
+  && decision?.outcome === 'RETRY_LIMIT'
+  && decision.reason === 'PAYMENT_EXPIRED') {
+  // The cashier explicitly requested STATUS for the old reference. Use the
+  // existing serialized, rate-limited review lease only after the normal
+  // lease confirms expiry. This sends neither SALE nor VOID and is not
+  // evidence of a final payment result. The lease requires a SALE attempt.
+  originalRecoveryLease = true;
+  const recovery = await claimReviewStatusLease();
+  if (recovery.error) {
+   return NextResponse.json({ error: 'Semakan QR asal belum tersedia. Cuba lagi atau rujuk HQ.' }, { status: 503 });
+  }
+  decision = parseLeaseDecision(recovery.data);
+ }
  if (!decision) {
   return NextResponse.json({
    error: 'Respons lease pelancaran Fiuu VT tidak sah',
@@ -432,7 +466,9 @@ export async function POST(
  }
  if (decision.outcome === 'RETRY_LIMIT') {
   return NextResponse.json({
-   error: 'Semakan STATUS Fiuu VT sedang dihadkan sementara. Troli dikekalkan dan semakan akan disambung tanpa membuka SALE baharu.',
+   error: originalOrderCheck
+    ? 'Semakan STATUS Fiuu VT dihadkan. Tiada jualan baharu dihantar; semak semula rujukan asal selepas tempoh menunggu.'
+    : 'Semakan STATUS Fiuu VT sedang dihadkan sementara. Troli dikekalkan dan semakan akan disambung tanpa membuka SALE baharu.',
    mode: 'FIUU_VT_RELEASE_RETRY_LIMIT',
    retry_after_ms: decision.retryAfterMs,
    reason: publicRetryLimitReason(decision.reason),
@@ -450,6 +486,12 @@ export async function POST(
   }, { status: 409 });
  }
  if (decision.outcome === 'FORBIDDEN') {
+  if (originalRecoveryLease && decision.reason === 'DETACHED_STATUS_WITHOUT_SALE_EVIDENCE') {
+   return NextResponse.json({
+    error: 'Rekod pelancaran SALE tidak mencukupi untuk semakan automatik. Rujuk HQ dengan nombor pesanan asal; jangan caj semula.',
+    mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED',
+   }, { status: 409 });
+  }
   return NextResponse.json({ error: 'Percubaan Fiuu VT bukan milik sesi ini' }, { status: 403 });
  }
  return NextResponse.json({ error: 'Percubaan Fiuu VT tidak dijumpai' }, { status: 404 });

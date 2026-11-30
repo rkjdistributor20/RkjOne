@@ -218,6 +218,8 @@ Accepts only a normalized transaction result captured by the native RKJ One brid
 
 Creates and advances a one-time native callback attempt for `SALE`, `STATUS` or `VOID`. The attempt is bound to the exact payment, official tablet, user, shift and random callback host. `SALE` is never retried. A missing STATUS callback becomes safely retryable only after a 25-second lease and reuses the existing operation generation; concurrent STATUS and VOID requests are serialized under the payment-row lock. `PATCH` records only a successful native launch or a proven pre-launch failure. Provider credentials are never returned.
 
+The cashier can explicitly request `{op_type:"STATUS", original_order_check:true}` for the original full-QR order on the original official tablet, enrollment and shift. Only a normal lease decision of `PAYMENT_EXPIRED` can fall back to the existing rate-limited review lease. Neither the flag nor local QR expiry is a provider result or a release. If there is no original SALE attempt to reconcile, the operation directs the cashier to HQ without changing payment status.
+
 ### POST `/api/pos/qr-payments/[paymentId]/vt-prelaunch-cancel`
 
 Atomically cancels only a SALE attempt that is still proven unlaunched and has no provider or callback evidence. It requires the same authenticated official tablet, user, branch and shift. Ambiguous, launched, paid, reported or mismatched attempts fail closed and remain locked for reconciliation. A successful cancellation releases the cashier while preserving the cart.

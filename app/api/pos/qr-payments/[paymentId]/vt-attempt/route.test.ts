@@ -76,6 +76,11 @@ function payment(overrides: Row = {}): Row {
    fiuu_device_id: 'device-1',
    fiuu_device_code: 'POS-BR001-TEST',
    fiuu_enrollment_generation: 1,
+   branchId: 'branch-1',
+   shiftId: 'shift-1',
+   payment_method: 'QR',
+   cash_amount: 0,
+   qr_amount: 2.5,
   },
   provider_order_id: ORDER_ID,
   provider_transaction_id: 'TX-FIUU-1',
@@ -152,19 +157,24 @@ function makeAdmin(
  return { admin, rpc };
 }
 
-function request(opType: 'SALE' | 'STATUS' | 'VOID') {
+function request(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false) {
  return new Request('http://localhost/vt-attempt', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ op_type: opType }),
+  body: JSON.stringify({ op_type: opType, original_order_check: originalOrderCheck }),
  });
 }
 
-async function invoke(opType: 'SALE' | 'STATUS' | 'VOID') {
- return POST(request(opType), {
+async function invoke(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false) {
+ return POST(request(opType, originalOrderCheck), {
   params: Promise.resolve({ paymentId: PAYMENT_ID }),
  });
 }
+
+const expiredStatus: RpcReply = {
+ data: { outcome: 'RETRY_LIMIT', reason: 'PAYMENT_EXPIRED', retry_after_ms: 30_000 },
+ error: null,
+};
 
 describe('Fiuu VT launch retry leases', () => {
  beforeEach(() => {
@@ -291,6 +301,81 @@ describe('Fiuu VT launch retry leases', () => {
    mode: 'FIUU_VT_RELEASE_RETRY_LIMIT',
    reason: null,
   });
+ });
+
+ it('uses the bounded recovery lease for an explicit STATUS on an expired original, even if the SALE callback was lost', async () => {
+  const { admin, rpc } = makeAdmin(async (name) => (
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus : launchDecision('STATUS')
+  ), payment({ provider_transaction_id: null, provider_sale_reported_at: null }));
+  mocks.createAdminClient.mockReturnValue(admin);
+
+  const response = await invoke('STATUS', true);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ attempt: { op_type: 'STATUS' } });
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+   'claim_pos_fiuu_vt_launch_lease', 'claim_pos_fiuu_vt_review_status_lease',
+  ]);
+  expect(rpc.mock.calls[0]?.[1]).toMatchObject({ p_payment_id: PAYMENT_ID, p_actor_id: PROFILE.id, p_op_type: 'STATUS' });
+  expect(rpc.mock.calls[1]?.[1]).toMatchObject({ p_payment_id: PAYMENT_ID, p_actor_id: PROFILE.id });
+  expect(rpc.mock.calls[1]?.[1]).not.toHaveProperty('p_op_type');
+ });
+
+ it('routes a missing SALE intent to HQ without reporting a payment outcome', async () => {
+  const { admin, rpc } = makeAdmin(async (name) => (
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus : {
+    data: { outcome: 'FORBIDDEN', reason: 'DETACHED_STATUS_WITHOUT_SALE_EVIDENCE' }, error: null,
+   }
+  ));
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await invoke('STATUS', true);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED' });
+  expect(rpc).toHaveBeenCalledTimes(2);
+ });
+
+ it('does not bypass an active lease, the regular STATUS budget, or a rate-limited recovery lease', async () => {
+  const checks: Array<[RpcReply, string, number]> = [
+   [activeDecision('SALE'), 'FIUU_VT_OPERATION_ACTIVE', 1],
+   [{ data: { outcome: 'RETRY_LIMIT', reason: 'STATUS_ATTEMPT_BUDGET_EXHAUSTED' }, error: null }, 'FIUU_VT_RELEASE_RETRY_LIMIT', 1],
+   [expiredStatus, 'FIUU_VT_RELEASE_RETRY_LIMIT', 2],
+  ];
+  for (const [first, mode, count] of checks) {
+   const { admin, rpc } = makeAdmin(async (name) => (
+    name === 'claim_pos_fiuu_vt_launch_lease' ? first : {
+     data: { outcome: 'RETRY_LIMIT', reason: 'NATIVE_RELEASE_RATE_LIMIT', retry_after_ms: 2_000 }, error: null,
+    }
+   ));
+   mocks.createAdminClient.mockReturnValue(admin);
+   const response = await invoke('STATUS', true);
+   expect(response.status).toBe(409);
+   expect(await response.json()).toMatchObject({ mode });
+   expect(rpc).toHaveBeenCalledTimes(count);
+  }
+ });
+
+ it.each([
+  { created_by: 'previous-cashier' },
+  { shift_id: 'shift-other' },
+  { provider_order_id: `${ORDER_ID}-other` },
+  { fiuu_vt_cashier_released_at: '2026-11-30T11:00:00.000Z' },
+  { amount_rm: 3.5 },
+  { sale_payload: { ...payment().sale_payload as Row, payment_method: 'MIXED', cash_amount: 1 } },
+  { sale_payload: { ...payment().sale_payload as Row, fiuu_enrollment_generation: 2 } },
+ ])('rejects ineligible original-order recovery: %j', async (overrides) => {
+  const { admin, rpc } = makeAdmin(async () => expiredStatus, payment(overrides));
+  mocks.createAdminClient.mockReturnValue(admin);
+  expect((await invoke('STATUS', true)).status).toBeGreaterThanOrEqual(403);
+  expect(rpc).not.toHaveBeenCalled();
+ });
+
+ it.each(['SALE', 'VOID'] as const)('never selects the original-order recovery lease for %s', async (opType) => {
+  const { admin, rpc } = makeAdmin(async () => launchDecision(opType),
+   payment({ provider_transaction_id: null, provider_sale_reported_at: null }));
+  mocks.createAdminClient.mockReturnValue(admin);
+  expect((await invoke(opType, true)).status).toBe(200);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith('claim_pos_fiuu_vt_launch_lease',
+   expect.objectContaining({ p_op_type: opType }));
  });
 
  it('keeps SALE on the shift-bound launch lease', async () => {

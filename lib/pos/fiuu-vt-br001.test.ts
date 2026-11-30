@@ -243,6 +243,21 @@ describe('Fiuu VT cashier flow', () => {
   expect(polling).toContain('schedulePoll()');
  });
 
+ it('keeps original-order recovery read-only and does not retry Fiuu from a timer or a non-final callback', () => {
+  const poll = paymentDialog.slice(paymentDialog.indexOf('const poll = async () => {'));
+  const original = poll.indexOf('if (qrPayment.recoveryOnly)');
+  expect(poll.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(original);
+  expect(poll.slice(original, poll.indexOf('const nativeStatus', original))).toContain('await reconcileQrPayment(qrPayment)');
+  const callback = paymentDialog.slice(paymentDialog.indexOf("if (response.next_action === 'CHECK_STATUS')"));
+  expect(callback.indexOf('if (statusPayment.recoveryOnly)')).toBeLessThan(callback.indexOf("prepareFiuuVtCallbackAttempt(statusPayment.id, 'STATUS')"));
+  const back = paymentDialog.slice(paymentDialog.indexOf('const returnFromOriginalQr ='), paymentDialog.indexOf('const handleDialogOpenChange ='));
+  expect(back).not.toMatch(/clearCart|removeStoredQrPayment|qrAttemptKeyRef|launchFiuuVt|resetPaymentForm/);
+  expect(paymentDialog).toContain('if (payment.recoveryOnly) return false;');
+  expect(paymentDialog).toContain('if (activePayment.recoveryOnly) removeStoredQrPaymentFor(activePayment.id);');
+  expect(paymentDialog).toContain('Semak status di Fiuu VT');
+  expect(paymentDialog).toContain('Kembali ke troli semasa');
+ });
+
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {
   const start = paymentDialog.indexOf("if (response.next_action === 'AUTO_CONFIRMATION')");
   const end = paymentDialog.indexOf("if (response.payment.status === 'PAID')", start);

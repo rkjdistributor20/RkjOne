@@ -396,6 +396,7 @@ export async function submitFiuuVtResult(
 export async function createFiuuVtAttempt(
  paymentId: string,
  opType: FiuuVtOperation,
+ options?: { originalOrderCheck: true },
 ) {
  try {
   return await fetchJson<{
@@ -413,7 +414,10 @@ export async function createFiuuVtAttempt(
    };
   }>(`/api/pos/qr-payments/${encodeURIComponent(paymentId)}/vt-attempt`, {
    method: 'POST',
-   body: JSON.stringify({ op_type: opType }),
+   body: JSON.stringify({
+    op_type: opType,
+    ...(opType === 'STATUS' && options?.originalOrderCheck ? { original_order_check: true } : {}),
+   }),
   });
  } catch (error) {
   if (error instanceof ClientJsonError) {
