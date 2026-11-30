@@ -29,7 +29,7 @@ export async function GET(request: Request) {
  id, count_number, notes, created_at, captured_at,
  counter:profiles!stock_counts_counted_by_fkey(full_name),
  items:stock_count_items(stock_item_id, system_quantity, counted_quantity, unit, production_date,
- stock_item:stock_items(name))
+ stock_item:stock_items(name, item_code, category, base_unit, pack_unit, pack_quantity))
  `).eq('organization_id', profile.organization_id).eq('location_id', locationId).eq('status', 'PENDING')
  .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(100);
  if (error) return NextResponse.json({ error: error.message }, { status: 500 });

@@ -43,6 +43,8 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
 - In Semak Kiraan, compare the recorded system balance, physical count,
   variance and live balance before the decision buttons. Check zero separately
   from missing evidence, multi-date counts, and activity after capture.
+  Check PCS with bags and loose pieces for bread, and grams with full
+  containers and remaining kg for Kaya/Butter, including negative variances.
   On the AM iPad, view an existing pending count only; do not submit a decision.
 
 ## POS closure with detached VT review

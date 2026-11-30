@@ -6,11 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { fetchPendingInventoryCounts, reviewInventoryCount } from '@/lib/inventory/api';
-import { compareInventoryCount } from '@/lib/inventory/count-review';
-import type { PendingInventoryCountReview } from '@/lib/inventory/types';
+import { compareInventoryCount, formatCountReviewQuantity } from '@/lib/inventory/count-review';
+import type { CountReviewStockItem, PendingInventoryCountReview } from '@/lib/inventory/types';
 
-const qtyFormat = new Intl.NumberFormat('ms-MY', { maximumFractionDigits: 4 });
-const signedQtyFormat = new Intl.NumberFormat('ms-MY', { maximumFractionDigits: 4, signDisplay: 'exceptZero' });
 const reviewTime = new Intl.DateTimeFormat('ms-MY', {
  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur',
 });
@@ -20,6 +18,16 @@ function ReviewMetric({ label, children }: { label: string; children: ReactNode 
   <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
   <dd className="mt-1 break-words font-semibold tabular-nums">{children}</dd>
  </div>;
+}
+
+function ReviewQuantity({ quantity, unit, stockItem, signed }: {
+ quantity: number; unit: string; stockItem: CountReviewStockItem | null; signed?: boolean;
+}) {
+ const { base, pack } = formatCountReviewQuantity(quantity, unit, stockItem, signed);
+ return <span className="block">
+  {base}
+  {pack && <span className="block text-xs font-medium text-muted-foreground">{pack}</span>}
+ </span>;
 }
 
 export function AmCountReviewPanel({ locationId, locationLabel, onReviewed }: {
@@ -109,16 +117,18 @@ export function AmCountReviewPanel({ locationId, locationLabel, onReviewed }: {
      <p className="font-semibold">{item.name}</p>
      <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
       <ReviewMetric label="Baki sistem ketika kiraan">
-       {item.baseline === null ? 'Tidak tersedia' : `${qtyFormat.format(item.baseline)} ${item.unit}`}
+       {item.baseline === null || !item.unit ? 'Tidak tersedia'
+        : <ReviewQuantity quantity={item.baseline} unit={item.unit} stockItem={item.stockItem} />}
       </ReviewMetric>
       <ReviewMetric label="Kiraan fizikal staf">
-       {item.counted.map(([unit, quantity]) => <span key={unit} className="block">{qtyFormat.format(quantity)} {unit}</span>)}
+       {item.counted.map(([unit, quantity]) => <ReviewQuantity key={unit} quantity={quantity} unit={unit} stockItem={item.stockItem} />)}
       </ReviewMetric>
       <ReviewMetric label="Perbezaan ketika kiraan">
-       {item.variance === null ? 'Tidak dapat dikira' : `${signedQtyFormat.format(item.variance)} ${item.unit}`}
+       {item.variance === null || !item.unit ? 'Tidak dapat dikira'
+        : <ReviewQuantity quantity={item.variance} unit={item.unit} stockItem={item.stockItem} signed />}
       </ReviewMetric>
       <ReviewMetric label="Baki sistem semasa">
-       {item.current ? `${qtyFormat.format(item.current.quantity)} ${item.current.unit}` : 'Tidak tersedia'}
+       {item.current ? <ReviewQuantity quantity={item.current.quantity} unit={item.current.unit} stockItem={item.stockItem} /> : 'Tidak tersedia'}
       </ReviewMetric>
      </dl>
      {!item.unitsMatch && <p className="text-sm text-destructive">Unit stok tidak sepadan. Semak unit sebelum membuat keputusan.</p>}
@@ -127,7 +137,8 @@ export function AmCountReviewPanel({ locationId, locationLabel, onReviewed }: {
      </p>}
      {item.datedLines.length > 0 && <ul className="space-y-1 text-xs text-muted-foreground" aria-label="Kiraan staf mengikut tarikh pengeluaran">
       {item.datedLines.map((line, index) => <li key={index}>
-       Tarikh pengeluaran {line.production_date}: {qtyFormat.format(line.counted_quantity)} {line.unit} dikira oleh staf
+       Tarikh pengeluaran {line.production_date}:
+       <ReviewQuantity quantity={line.counted_quantity} unit={line.unit} stockItem={line.stock_item} />
       </li>)}
      </ul>}
     </div>)}

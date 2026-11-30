@@ -101,14 +101,16 @@ describe('AM stock scope', () => {
  });
 
  it('returns live balances only for recorded items at the authorized kiosk, without changing the original quantities', async () => {
+  const product = { name: 'Roti Planta', item_code: 'ST-PLANTA', category: 'Roti', base_unit: 'PCS', pack_unit: 'BAG', pack_quantity: 20 };
   const records = [{ id: COUNT, items: [
-   { stock_item_id: 'item', system_quantity: 8, counted_quantity: 5 },
+   { stock_item_id: 'item', system_quantity: 8, counted_quantity: 5, stock_item: product },
    { stock_item_id: 'item', system_quantity: 0, counted_quantity: 1 },
   ] }];
   const live = [{ stock_item_id: 'item', quantity: 0, unit: 'PCS', last_movement_at: '2026-11-30T04:12:00Z' }];
+  countsQuery = query(records);
   countBalancesQuery = query(live);
   mocks.from.mockImplementation((table) => ({
-   inventory_locations: locationQuery, stock_counts: query(records), inventory_balances: countBalancesQuery,
+   inventory_locations: locationQuery, stock_counts: countsQuery, inventory_balances: countBalancesQuery,
   }[table as string]));
   const response = await listCounts(request('GET', undefined, `?location_id=${LOC}&branch_id=ignored`));
   expect(response.status).toBe(200);
@@ -119,6 +121,7 @@ describe('AM stock scope', () => {
   expect(countBalancesQuery.eq).toHaveBeenCalledWith('location_id', LOC);
   expect(countBalancesQuery.eq).toHaveBeenCalledWith('organization_id', AM.organization_id);
   expect(countBalancesQuery.in).toHaveBeenCalledExactlyOnceWith('stock_item_id', ['item']);
+  expect(countsQuery.select).toHaveBeenCalledWith(expect.stringContaining('stock_items(name, item_code, category, base_unit, pack_unit, pack_quantity)'));
   expect(mocks.rpc).not.toHaveBeenCalled();
  });
 

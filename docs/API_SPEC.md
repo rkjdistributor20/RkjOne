@@ -55,6 +55,8 @@ VOID/refund details, actual POS/attendance times, and shift cash differences.
 
 `GET /api/inventory/counts?location_id=…` returns pending AM counts and the
 separately read `current_balances` for their items in the same authorized kiosk.
+`counts[].items[].stock_item` includes the item code, category, base unit and
+recorded pack unit/size for a display-only conversion. Ledger units are unchanged.
 `balance_checked_at` is null if the live ledger read failed. A missing balance
 row is not synthesized as zero. The response is private and not cached; it does
 not post stock or relax the existing approval protections.

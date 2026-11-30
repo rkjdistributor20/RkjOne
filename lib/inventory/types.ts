@@ -162,6 +162,9 @@ export interface AdjustmentItemInput {
  production_date?: string;
 }
 
+export type CountReviewStockItem = Pick<StockItemOption,
+ 'name' | 'item_code' | 'category' | 'base_unit' | 'pack_unit' | 'pack_quantity'>;
+
 export interface PendingInventoryCount {
  id: string;
  count_number: string;
@@ -175,7 +178,7 @@ export interface PendingInventoryCount {
  counted_quantity: number;
  unit: string;
  production_date: string | null;
- stock_item: { name: string } | null;
+ stock_item: CountReviewStockItem | null;
  }>;
 }
 
