@@ -3,6 +3,7 @@ import type { KioskBranchOverviewRow, KioskOverviewSummary } from '@/lib/invento
 import type { BranchMetricsRow } from '@/lib/dashboard/am-branch-metrics';
 import type { RosterBranchStatus } from '@/lib/roster/types';
 import { formatWeekRange } from '@/lib/roster/week-utils';
+import { mytDate, mytDateTime } from '@/lib/myt';
 
 export type AmInsightSeverity = 'critical' | 'warning' | 'info' | 'success';
 
@@ -40,12 +41,12 @@ function pctDrop(current: number, baseline: number): number | null {
 }
 
 function isBusinessHours(): boolean {
- const hour = new Date().getHours();
+ const hour = Number(mytDateTime().slice(11, 13));
  return hour >= 8 && hour < 22;
 }
 
 function isWeekday(): boolean {
- const d = new Date().getDay();
+ const d = new Date(mytDate()).getUTCDay();
  return d >= 1 && d <= 6;
 }
 

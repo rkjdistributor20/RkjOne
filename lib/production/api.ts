@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import type {
  DeliveryRoutePlan,
  FactoryOrderReport,
@@ -24,10 +25,10 @@ export async function fetchProductionCalendar(from?: string, to?: string) {
  const params = new URLSearchParams();
  params.set(
  'from',
- from ?? new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+ from ?? mytDate(new Date(Date.now() - 86400000)));
  params.set(
  'to',
- to ?? new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
+ to ?? mytDate(new Date(Date.now() + 90 * 86400000)));
  return fetchJson<{ dates: PublishedProductionDate[] }>(
  `/api/production/calendar?${params}`);
 }

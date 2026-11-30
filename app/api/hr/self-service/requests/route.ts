@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { getCurrentProfile } from '@/lib/auth/session';
@@ -89,7 +90,7 @@ function parsePayload(body: unknown): CreateEmployeeHrServiceRequestPayload {
 }
 
 function newRequestNumber() {
- const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+ const stamp = mytDate().replace(/-/g, '');
  return `HR-${stamp}-${randomUUID().slice(0, 6).toUpperCase()}`;
 }
 

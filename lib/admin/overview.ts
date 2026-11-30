@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { mytDate } from '@/lib/myt';
 
 type QueryError = { message: string } | null;
 type QueryResult<T> = { data: T | null; error: QueryError; count?: number | null };
@@ -89,16 +90,11 @@ export type AdminOverview = {
  issues: string[];
 };
 
-function isoDate(date: Date) {
- return date.toISOString().slice(0, 10);
-}
-
 function getPeriod() {
- const now = new Date();
- const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+ const today = mytDate();
  return {
- today: isoDate(now),
- monthStart: isoDate(monthStart),
+ today,
+ monthStart: `${today.slice(0, 7)}-01`,
  };
 }
 

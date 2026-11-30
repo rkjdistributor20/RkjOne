@@ -4,6 +4,7 @@ import { canViewAllLegalEntities } from '@/lib/auth/legal-entity-scope';
 import { assertCanManageHrPeople } from '@/lib/hr/hr-access';
 import { ensureLeaveBalance, normalizeLeaveType, remainingLeaveDays } from '@/lib/hr/leave-balances';
 import { createServiceClient } from '@/lib/supabase/server';
+import { mytDate } from '@/lib/myt';
 import type { HrLeaveBalance, HrLeaveType, Staff } from '@/types/database';
 
 const NUMERIC_FIELDS = [
@@ -15,7 +16,7 @@ const NUMERIC_FIELDS = [
 ] as const;
 
 function parseYear(value: unknown) {
- const year = Number(value ?? new Date().getFullYear());
+ const year = Number(value ?? mytDate().slice(0, 4));
  if (!Number.isInteger(year) || year < 2020 || year > 2100) {
  throw new Error('Tahun cuti tidak sah.');
  }

@@ -1,3 +1,4 @@
+import { MYT_ZONE } from '@/lib/myt';
 import type { PayrollProposalLine } from '@/lib/payroll/ai-proposal';
 
 export type PayslipDocumentInput = {
@@ -85,7 +86,7 @@ export function renderPayslipHtml(input: PayslipDocumentInput): string {
  </table>
 
  <div class="footer">
- Dokumen dijana automatik oleh RKJ One Payroll AI - ${new Date(input.generated_at).toLocaleString('ms-MY')}
+ Dokumen dijana automatik oleh RKJ One Payroll AI - ${new Date(input.generated_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  - Untuk kegunaan peribadi pekerja sahaja. Cetak atau simpan sebagai PDF melalui pencetak browser.
  </div>
 </body>

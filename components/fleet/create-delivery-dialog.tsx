@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -124,7 +125,7 @@ export function CreateDeliveryDialog({
  const [driverId, setDriverId] = useState('');
  const [vehicleId, setVehicleId] = useState('');
  const [scheduledDate, setScheduledDate] = useState(
- new Date().toISOString().slice(0, 10));
+ mytDate());
  const [instructions, setInstructions] = useState<ManualDeliveryInstruction[]>([]);
  const [loading, setLoading] = useState(false);
  const [optimizing, setOptimizing] = useState(false);
@@ -160,7 +161,7 @@ export function CreateDeliveryDialog({
  if (!open) return;
  setStockOrigin('FROM_FACTORY');
  setBranchSearch('');
- setScheduledDate(new Date().toISOString().slice(0, 10));
+ setScheduledDate(mytDate());
  setDriverId(drivers[0]?.id ?? '');
  setInstructions([emptyInstruction(branches, defaultItemId)]);
  setAiSummary(null);

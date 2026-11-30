@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -198,7 +199,7 @@ export async function POST(request: Request) {
   if (!canUseVehicle || !vehicle) return fail('Tiada akses untuk merekod belanja.', 403);
   if (!body.expense_type || !body.amount || body.amount <= 0) return fail('Jenis dan jumlah belanja yang sah diperlukan.');
   if (clean(body.receipt_url) && !safeUrl(body.receipt_url)) return fail('Pautan resit mesti menggunakan http atau https.');
-  result = await service.from('company_vehicle_expenses').insert({ organization_id: profile.organization_id, vehicle_id: vehicle.id, usage_log_id: body.usage_log_id ?? null, submitted_by: profile.id, expense_type: body.expense_type, amount: body.amount, expense_date: body.expense_date ?? new Date().toISOString().slice(0, 10), fuel_litres: numberOrNull(body.fuel_litres), odometer_km: numberOrNull(body.odometer_km), receipt_url: safeUrl(body.receipt_url), notes: clean(body.notes), status: 'SUBMITTED' }).select('id').single();
+  result = await service.from('company_vehicle_expenses').insert({ organization_id: profile.organization_id, vehicle_id: vehicle.id, usage_log_id: body.usage_log_id ?? null, submitted_by: profile.id, expense_type: body.expense_type, amount: body.amount, expense_date: body.expense_date ?? mytDate(), fuel_litres: numberOrNull(body.fuel_litres), odometer_km: numberOrNull(body.odometer_km), receipt_url: safeUrl(body.receipt_url), notes: clean(body.notes), status: 'SUBMITTED' }).select('id').single();
  } else if (body.action === 'SAVE_DOCUMENT') {
   if (!COMPLIANCE.has(profile.role) || !vehicle) return fail('Tiada akses untuk mengurus dokumen.', 403);
   if (!body.document_type || !clean(body.document_name)) return fail('Jenis dan nama dokumen diperlukan.');

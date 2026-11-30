@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { closeShift, fetchShiftMembers } from '@/lib/pos/api';
 import { formatRM } from '@/lib/pos/utils';
+import { mytDateTime, parseMytLocalDateTime } from '@/lib/myt';
 import type { PosShiftStaffMember } from '@/lib/pos/types';
 import { usePosStore } from '@/stores/pos-store';
 import { Button } from '@/components/ui/button';
@@ -25,19 +26,8 @@ interface CloseShiftDialogProps {
  onSuccess: () => void;
 }
 
-function toDateTimeLocalValue(date = new Date()) {
- const pad = (value: number) => String(value).padStart(2, '0');
- return [
- date.getFullYear(),
- '-',
- pad(date.getMonth() + 1),
- '-',
- pad(date.getDate()),
- 'T',
- pad(date.getHours()),
- ':',
- pad(date.getMinutes()),
- ].join('');
+function toDateTimeLocalValue() {
+ return mytDateTime().slice(0, 16).replace(' ', 'T');
 }
 
 export function CloseShiftDialog({
@@ -90,8 +80,8 @@ export function CloseShiftDialog({
  toast.error('Masukkan waktu tamat bekerja sebenar');
  return;
  }
- const actualEndDate = new Date(actualWorkEndedAt);
- if (Number.isNaN(actualEndDate.getTime())) {
+ const actualEndDate = parseMytLocalDateTime(actualWorkEndedAt);
+ if (!actualEndDate) {
  toast.error('Waktu tamat bekerja sebenar tidak sah');
  return;
  }
@@ -186,7 +176,7 @@ export function CloseShiftDialog({
  />
  </div>
  <div className="space-y-2">
- <Label htmlFor="actual-work-ended-at">Waktu tamat bekerja sebenar</Label>
+ <Label htmlFor="actual-work-ended-at">Waktu tamat bekerja sebenar (MYT)</Label>
  <Input
  id="actual-work-ended-at"
  type="datetime-local"

@@ -189,6 +189,8 @@ export interface SaleResult {
  transaction_id: string;
  transaction_number: string;
  receipt_number: string;
+ /** Recorded transaction time when supplied by the original receipt. */
+ created_at?: string;
  subtotal: number;
  discount: number;
  total: number;

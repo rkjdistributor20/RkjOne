@@ -1,4 +1,5 @@
 import type { SaleResult } from '@/lib/pos/types';
+import { mytDateTime } from '@/lib/myt';
 
 export const RECEIPT_58MM_COLUMNS = 32;
 
@@ -52,13 +53,21 @@ function leftRight(left: string, right: string) {
  return `${trimmedLeft}${' '.repeat(Math.max(1, RECEIPT_58MM_COLUMNS - trimmedLeft.length - cleanRight.length))}${cleanRight}`;
 }
 
+export function receiptMytTime(receipt: SaleResult): string | null {
+ const stamp = receipt.created_at;
+ if (!stamp || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp) || !Number.isFinite(Date.parse(stamp))) return null;
+ return `${mytDateTime(stamp)} MYT`;
+}
+
 export function build58mmReceipt(receipt: SaleResult, branchName?: string) {
+ const saleTime = receiptMytTime(receipt);
  const lines = [
   center('ROTI KAYA JUNUS'),
   ...(branchName ? wrap(branchName).map(center) : []),
   '-'.repeat(RECEIPT_58MM_COLUMNS),
   ...wrap(`Resit: ${receipt.receipt_number}`),
   ...wrap(`Transaksi: ${receipt.transaction_number}`),
+  ...(saleTime ? wrap(saleTime) : []),
   '-'.repeat(RECEIPT_58MM_COLUMNS),
  ];
 

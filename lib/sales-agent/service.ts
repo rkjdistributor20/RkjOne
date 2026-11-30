@@ -1,4 +1,5 @@
 ﻿import type { SupabaseClient } from '@supabase/supabase-js';
+import { mytDate } from '@/lib/myt';
 import { AGENT_POS_SUBSCRIPTION_RM } from '@/lib/brand/legal-entities';
 import {
  getEffectivePaymentMode,
@@ -69,7 +70,7 @@ export async function getAgentPriceGroupInfo(
 export async function loadProductionDayOptions(
  service: SupabaseClient,
  organizationId: string): Promise<ProductionDayOption[]> {
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
  const { data: weeks } = await service.from('factory_production_weeks').select('id').eq('organization_id', organizationId).eq('status', 'PUBLISHED');
 
  const weekIds = (weeks ?? []).map((w) => w.id as string);
@@ -231,7 +232,7 @@ export async function buildAgentDashboard(
  if (outletIds.length) {
  const { data: subs } = await service.from('agent_outlet_subscriptions').select('outlet_id, status, period_start, period_end, amount_rm').in('outlet_id', outletIds).order('period_end', { ascending: false });
 
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
  for (const s of subs ?? []) {
  const oid = s.outlet_id as string;
  if (subscriptionByOutlet.has(oid)) continue;
@@ -250,7 +251,7 @@ export async function buildAgentDashboard(
  }
  }
 
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
  const outletRows = (outlets ?? []).map((o) => {
  const sub = subscriptionByOutlet.get(o.id as string) ?? null;
  const isActive =
@@ -326,7 +327,7 @@ export async function agentHasPosAccess(
  const outletIds = (outlets ?? []).map((outlet) => String(outlet.id));
  if (!outletIds.length) return false;
 
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
  const { data: subscriptions, error } = await service
  .from('agent_outlet_subscriptions')
  .select('outlet_id')

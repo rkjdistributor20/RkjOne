@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -304,7 +305,7 @@ function getScopedStockItems(items: StockItemOption[], scope: StockCountScope) {
 }
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function itemName(item?: StockItemOption | null) {
@@ -1250,7 +1251,7 @@ export function PosStockSopPanel({
  {check.response_seconds ? ` - ${Math.round(Number(check.response_seconds))}s` : ''}
  </span>
  <span className={cn('font-semibold', check.status === 'MISSED' ? 'text-red-600' : 'text-emerald-700')}>
- {new Date(check.prompted_at).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}
+ {new Date(check.prompted_at).toLocaleTimeString('ms-MY', { timeZone: MYT_ZONE, hour: '2-digit', minute: '2-digit' })}
  </span>
  </div>))}
  </div>)}
@@ -1313,7 +1314,7 @@ export function PosStockSopPanel({
  </div>
  <p className="mt-1 text-xs text-muted-foreground">
  Driver: {receipt.driver?.full_name ?? receipt.delivered_by_profile?.full_name ?? 'Belum direkod'}
- {receipt.delivered_at ? ` - ${new Date(receipt.delivered_at).toLocaleString('ms-MY')}` : ''}
+ {receipt.delivered_at ? ` - ${new Date(receipt.delivered_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}` : ''}
  </p>
  </div>
  {receipt.status === 'STAFF_CONFIRMED' && (
@@ -1878,7 +1879,7 @@ export function PosStockSopPanel({
  <Badge variant={statusVariant(request.status)}>{STATUS_LABELS[request.status] ?? request.status}</Badge>
  </div>
  <p className="mt-1 text-xs text-muted-foreground">
- {new Date(request.created_at).toLocaleString('ms-MY')} - {request.priority}
+ {new Date(request.created_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })} - {request.priority}
  </p>
  </div>)))}
  </CardContent>

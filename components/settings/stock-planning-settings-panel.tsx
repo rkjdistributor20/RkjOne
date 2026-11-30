@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { CalendarDays, Save, TrendingUp } from 'lucide-react';
@@ -159,6 +160,7 @@ export function StockPlanningSettingsPanel({ canEdit }: StockPlanningSettingsPan
  <p className="mt-2 text-[10px] text-muted-foreground">
  Kemaskini terakhir:{' '}
  {new Date(settings.updated_at).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  dateStyle: 'medium',
  timeStyle: 'short',
  })}

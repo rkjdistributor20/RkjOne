@@ -1,3 +1,5 @@
+import { addCalendarDays, mytWeekStart } from '@/lib/myt';
+
 /** ISO week: Monday start (Malaysia payroll convention) */
 
 export type WeekRange = {
@@ -6,23 +8,13 @@ export type WeekRange = {
  label: string;
 };
 
-function toIsoDate(d: Date) {
- return d.toISOString().slice(0, 10);
-}
-
 export function getWeekRangeContaining(reference: Date, offsetWeeks = 0): WeekRange {
- const d = new Date(reference);
- d.setHours(12, 0, 0, 0);
- const day = d.getDay();
- const diffToMonday = day === 0 ? -6 : 1 - day;
- d.setDate(d.getDate() + diffToMonday + offsetWeeks * 7);
- const start = new Date(d);
- const end = new Date(d);
- end.setDate(end.getDate() + 6);
+ const start = addCalendarDays(mytWeekStart(reference), offsetWeeks * 7);
+ const end = addCalendarDays(start, 6);
  return {
- period_start: toIsoDate(start),
- period_end: toIsoDate(end),
- label: `${toIsoDate(start)} - ${toIsoDate(end)}`,
+ period_start: start,
+ period_end: end,
+ label: `${start} - ${end}`,
  };
 }
 

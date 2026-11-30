@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDateTime } from '@/lib/myt';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Ban, RotateCcw } from 'lucide-react';
@@ -85,7 +86,7 @@ export function TransactionHistory({ onRefresh, canViewFullHistory = false }: Tr
  <div>
  <p className="font-medium">{tx.transaction_number}</p>
  <p className="text-xs text-muted-foreground">
- {new Date(tx.created_at).toLocaleString('ms-MY')}
+ {mytDateTime(tx.created_at)} MYT
  </p>
  </div>
  <div className="text-right">

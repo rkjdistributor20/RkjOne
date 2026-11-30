@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import type { HqFactoryOrder } from '@/lib/production/types';
 import { HQ_FACTORY_ORDER_STATUS_LABELS, ORDER_PHASE_LABELS } from '@/lib/production/types';
 import { HQ_FACTORY_ORDER_SECTIONS, formatHqOrderPreview, getHqOrderUnitLabel } from '@/lib/production/hq-order-format';
@@ -35,7 +36,7 @@ export function HqFactoryOrderCard({ order, className }: HqFactoryOrderCardProps
  </strong>
  </p>
  <p className="text-xs text-muted-foreground">
- Dihantar {new Date(order.created_at).toLocaleString('ms-MY')}
+ Dihantar {new Date(order.created_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  </p>
  </div>
  <Badge variant={order.status === 'SUBMITTED' ? 'secondary' : 'outline'}>

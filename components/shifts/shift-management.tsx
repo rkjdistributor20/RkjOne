@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -72,7 +73,7 @@ export function ShiftManagement() {
  const [newShift, setNewShift] = useState({
  staff_id: '',
  template_id: '',
- shift_date: new Date().toISOString().slice(0, 10),
+ shift_date: mytDate(),
  });
 
  const loadData = useCallback(async () => {
@@ -354,8 +355,8 @@ export function ShiftManagement() {
  <p className="font-medium">{a.staff.full_name}</p>
  <p className="text-xs text-muted-foreground">
  {a.attendance_date}
- {a.clock_in && ` - Masuk ${new Date(a.clock_in).toLocaleTimeString('ms-MY')}`}
- {a.clock_out && ` - Keluar ${new Date(a.clock_out).toLocaleTimeString('ms-MY')}`}
+ {a.clock_in && ` - Masuk ${new Date(a.clock_in).toLocaleTimeString('ms-MY', { timeZone: MYT_ZONE })}`}
+ {a.clock_out && ` - Keluar ${new Date(a.clock_out).toLocaleTimeString('ms-MY', { timeZone: MYT_ZONE })}`}
  {a.hours_worked != null && ` - ${a.hours_worked}j`}
  {a.ot_hours != null && Number(a.ot_hours) > 0 && ` - OT ${a.ot_hours}j`}
  </p>

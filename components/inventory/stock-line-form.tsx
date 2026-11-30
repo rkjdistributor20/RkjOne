@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useEffect, useState } from 'react';
 import type {
  AdjustmentItemInput,
@@ -102,7 +103,7 @@ export function StockLineForm({
  const [source, setSource] = useState('');
  const [documentReference, setDocumentReference] = useState('');
  const [submitError, setSubmitError] = useState<string | null>(null);
- const [mytToday] = useState(() => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10));
+ const [mytToday] = useState(() => mytDate());
  const [loading, setLoading] = useState(false);
  const [useBaseUnit, setUseBaseUnit] = useState(false);
 
@@ -176,7 +177,7 @@ export function StockLineForm({
 
  function defaultProductionDateValue(): string {
  if (manualReceipt || directAdjustment) return mytToday;
- return defaultProductionDate ?? new Date().toISOString().slice(0, 10);
+ return defaultProductionDate ?? mytDate();
  }
 
  function resolveLineItem(stockItemId: string, rawQty: number, productionDate?: string): LineItemInput {

@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -27,7 +28,7 @@ import { cn } from '@/lib/utils';
 type QtyDraft = Record<string, { received_qty: string; used_qty: string }>;
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function n(value: number | string | null | undefined) {

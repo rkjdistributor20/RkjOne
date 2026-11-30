@@ -1,5 +1,6 @@
 "use client";
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -68,6 +69,7 @@ const SECTION_ACCENT: Record<GovernanceTone, string> = {
 
 function formatRequestDate(value: string) {
   return new Date(value).toLocaleString("ms-MY", {
+ timeZone: MYT_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   });

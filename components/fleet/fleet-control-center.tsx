@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
  AlertTriangle,
@@ -163,7 +164,7 @@ export function FleetControlCenter() {
     </div>
     <div className="flex items-center gap-2">
      <span className="text-xs text-muted-foreground">
-      {new Date(data.generated_at).toLocaleTimeString(en ? 'en-MY' : 'ms-MY', { hour: '2-digit', minute: '2-digit' })}
+      {new Date(data.generated_at).toLocaleTimeString(en ? 'en-MY' : 'ms-MY', { timeZone: MYT_ZONE, hour: '2-digit', minute: '2-digit' })}
      </span>
      {data.mode === 'MANAGEMENT' && (
       <>
@@ -454,7 +455,7 @@ function MaintenancePanel({ data }: { data: FleetControlCenterResponse }) {
       <div key={plan.id} className="flex items-center justify-between gap-3 p-3">
        <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{plan.plate_number ?? text('Kenderaan', 'Vehicle')} - {plan.service_name}</p>
-        <p className="text-xs text-muted-foreground">{plan.next_service_date ? `${text('Tarikh', 'Date')} ${new Date(plan.next_service_date).toLocaleDateString(en ? 'en-MY' : 'ms-MY')}` : text('Tarikh belum ditetapkan', 'Date not set')}</p>
+        <p className="text-xs text-muted-foreground">{plan.next_service_date ? `${text('Tarikh', 'Date')} ${new Date(plan.next_service_date).toLocaleDateString(en ? 'en-MY' : 'ms-MY', { timeZone: 'UTC' })}` : text('Tarikh belum ditetapkan', 'Date not set')}</p>
        </div>
        <Badge variant={due ? 'destructive' : 'secondary'}>
         {plan.remaining_km === null ? plan.status : plan.remaining_km < 0 ? `${Math.abs(plan.remaining_km)} km ${text('lewat', 'overdue')}` : `${plan.remaining_km} km ${text('lagi', 'remaining')}`}
@@ -528,7 +529,7 @@ function DriverShiftPanel({ data, onUpdated }: { data: FleetControlCenterRespons
   <div className="flex flex-col justify-between gap-4 rounded-md border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center">
    <div>
     <p className="flex items-center gap-2 font-semibold text-emerald-950"><ShieldCheck className="h-4 w-4" /> {text('Syif aktif', 'Active shift')} - {active.plate_number}</p>
-    <p className="mt-1 text-xs text-emerald-800">{text('Bermula', 'Started')} {new Date(active.started_at).toLocaleString(en ? 'en-MY' : 'ms-MY')} - {text('Lengkapkan POD sebelum tutup syif.', 'Complete all POD records before closing the shift.')}</p>
+    <p className="mt-1 text-xs text-emerald-800">{text('Bermula', 'Started')} {new Date(active.started_at).toLocaleString(en ? 'en-MY' : 'ms-MY', { timeZone: MYT_ZONE })} - {text('Lengkapkan POD sebelum tutup syif.', 'Complete all POD records before closing the shift.')}</p>
    </div>
    <div className="flex gap-2">
     <Input className="w-32 bg-white" inputMode="decimal" placeholder={text('Odometer akhir', 'End odometer')} value={odometer} onChange={(event) => setOdometer(event.target.value)} />

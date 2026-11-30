@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -137,6 +138,7 @@ function formatDate(value: string) {
 function formatDateTime(value: string | null) {
  if (!value) return '-';
  return new Date(value).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  dateStyle: 'medium',
  timeStyle: 'short',
  });

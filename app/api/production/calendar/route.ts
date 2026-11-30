@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { inventoryRpc } from '@/lib/supabase/inventory-rpc';
+import { addCalendarDays, mytDate } from '@/lib/myt';
 
 function parseRpcJsonArray(data: unknown): Record<string, unknown>[] {
  if (Array.isArray(data)) return data as Record<string, unknown>[];
@@ -23,12 +24,9 @@ export async function GET(request: Request) {
  }
 
  const { searchParams } = new URL(request.url);
- const from =
- searchParams.get('from') ??
- new Date(Date.now() ?? 86400000).toISOString().slice(0, 10);
- const to =
- searchParams.get('to') ??
- new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+ const today = mytDate();
+ const from = searchParams.get('from') ?? today;
+ const to = searchParams.get('to') ?? addCalendarDays(today, 90);
 
  const supabase = await createClient();
 

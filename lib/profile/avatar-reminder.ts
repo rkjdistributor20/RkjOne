@@ -1,5 +1,6 @@
 /** Mesej AI berputar - ingatkan muat naik gambar muka sebenar (bukan wajib). */
 
+import { mytDate } from '@/lib/myt';
 const REMINDER_MESSAGES = [
  'Profil anda belum ada gambar muka. Sila muat naik foto wajah sebenar supaya rakan sekerja dan pengurus dapat mengenali anda.',
  'RKJ One AI: Gambar profil membantu pengesahan identiti di kiosk, syif dan kelulusan. Gunakan foto muka anda yang jelas.',
@@ -17,6 +18,6 @@ export function pickAvatarReminderMessage(seed: string): string {
 }
 
 export function avatarReminderSeed(pathname: string, userId: string): string {
- const day = new Date().toISOString().slice(0, 10);
+ const day = mytDate();
  return `${userId}:${day}:${pathname.split('/')[1] ?? 'home'}`;
 }

@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
@@ -37,8 +38,8 @@ export async function GET() {
 
  const settings = settingsRow as PlanningRow | null;
 
- const today = new Date().toISOString().slice(0, 10);
- const in90 = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+ const today = mytDate();
+ const in90 = mytDate(new Date(Date.now() + 90 * 86400000));
 
  const { data: holidaysRow, error: holErr } = await supabase.from('malaysia_holidays').select('holiday_date, name, holiday_type, demand_multiplier').gte('holiday_date', today).lte('holiday_date', in90).order('holiday_date').limit(12);
 

@@ -141,6 +141,7 @@ function filesize(bytes: number | null) {
 
 function formatDocDate(value: string) {
  return new Intl.DateTimeFormat('ms-MY', {
+ timeZone: 'Asia/Kuala_Lumpur',
  day: '2-digit',
  month: 'short',
  year: 'numeric',

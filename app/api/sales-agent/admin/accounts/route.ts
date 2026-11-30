@@ -6,6 +6,7 @@ import { SALES_AGENT_EMPLOYER_CODE } from '@/lib/brand/legal-entities';
 import { adviseUserDashboard, dashboardMetadataPatch, mergeMetadata } from '@/lib/settings/dashboard-advisor';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { generateTemporaryPassword } from '@/lib/security/passwords';
+import { addCalendarMonths, mytDate } from '@/lib/myt';
 
 const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'OPERATION_MANAGER']);
 
@@ -364,11 +365,8 @@ async function syncSpecialAgentPickupOutlets(
  if (inserted?.id) outletIds.push(inserted.id as string);
  }
 
- const start = new Date();
- const end = new Date(start);
- end.setMonth(end.getMonth() + 1);
- const periodStart = start.toISOString().slice(0, 10);
- const periodEnd = end.toISOString().slice(0, 10);
+ const periodStart = mytDate();
+ const periodEnd = addCalendarMonths(periodStart, 1);
 
  let subscriptionCount = 0;
  let subscriptionWarning: string | null = null;

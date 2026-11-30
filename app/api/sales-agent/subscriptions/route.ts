@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { addCalendarMonths, mytDate } from '@/lib/myt';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { canAccessSalesAgent } from '@/lib/auth/permissions';
 import { createServiceClient } from '@/lib/supabase/server';
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
 
  if (!outlet) return NextResponse.json({ error: 'Cawangan tidak dijumpai' }, { status: 404 });
 
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
 
  const { data: activeSub } = await (service as SupabaseClient).from('agent_outlet_subscriptions').select('id, period_end, status').eq('outlet_id', outletId).eq('status', 'ACTIVE').gte('period_end', today).maybeSingle();
 
@@ -60,12 +61,8 @@ export async function POST(request: Request) {
  return NextResponse.json({ subscription: pendingSub, reused: true });
  }
 
- const start = new Date();
- const end = new Date(start);
- end.setMonth(end.getMonth() + 1);
-
- const periodStart = start.toISOString().slice(0, 10);
- const periodEnd = end.toISOString().slice(0, 10);
+ const periodStart = today;
+ const periodEnd = addCalendarMonths(today, 1);
 
  const { data: sub, error } = await (service as SupabaseClient).from('agent_outlet_subscriptions').insert({
  organization_id: profile.organization_id,

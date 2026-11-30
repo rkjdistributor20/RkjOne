@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -745,5 +746,5 @@ export async function POST(request: Request) {
 }
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }

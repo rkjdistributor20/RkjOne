@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentProfile } from '@/lib/auth/session';
@@ -8,7 +9,7 @@ import { getAgentAccountForProfile, isAgentPaymentExempt } from '@/lib/sales-age
 const SELECT_COLUMNS = 'id, agent_account_id, outlet_id, full_name, phone, email, role_title, duty_scope, status, created_at, updated_at, outlet:agent_outlets(id, outlet_code, outlet_name)';
 
 async function agentHasActivePosSubscription(db: SupabaseClient, agentAccountId: string) {
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
  const { data } = await db.from('agent_outlet_subscriptions').select('id, outlet:agent_outlets!inner(agent_account_id)').eq('status', 'ACTIVE').lte('period_start', today).gte('period_end', today).eq('outlet.agent_account_id', agentAccountId).limit(1);
 
  return Boolean(data?.length);

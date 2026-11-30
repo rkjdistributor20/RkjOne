@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -67,7 +68,7 @@ import { boundSelectValue } from '@/lib/ui/select-utils';
 
 const WEEKDAY_PRESETS = [5, 6, 7] as const;
 const COMPANY_HQ_BRANCH_VALUE = '__COMPANY_HQ__';
-const TODAY_ISO = new Date().toISOString().slice(0, 10);
+const TODAY_ISO = mytDate();
 
 export type AddStaffBranchOption = {
  id: string;

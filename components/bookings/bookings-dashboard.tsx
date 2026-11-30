@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -91,7 +92,7 @@ const PRIORITIES = Object.keys(PRIORITY_LABEL) as BookingPriority[];
 const FILTER_STATUSES = ['ALL', 'PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'];
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function emptyForm(): BookingFormState {

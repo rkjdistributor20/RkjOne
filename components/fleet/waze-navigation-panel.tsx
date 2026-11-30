@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useState } from 'react';
 import {
  AlertTriangle, Building2, CheckCircle2, CircleAlert, Clock3, Copy, Factory,
@@ -252,7 +253,7 @@ function ManagementNavigation({ data, en, text, onRefresh }: { data: FleetNaviga
     {data.recent_events.slice(0, 10).map((event) => <div key={event.id} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[140px_1fr_auto] sm:items-center">
      <span className="font-medium">{eventLabels[event.event_type]?.[en ? 1 : 0] ?? event.event_type}</span>
      <span><strong>{event.driver_name ?? text('Driver', 'Driver')}</strong> · {event.plate_number ?? '-'} · {event.destination_name}</span>
-     <span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{new Date(event.created_at).toLocaleString(en ? 'en-MY' : 'ms-MY')}</span>
+     <span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{new Date(event.created_at).toLocaleString(en ? 'en-MY' : 'ms-MY', { timeZone: MYT_ZONE })}</span>
      {event.reason && <span className="text-xs text-red-700 sm:col-start-2">{event.reason}</span>}
     </div>)}
     {data.recent_events.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{text('Belum ada aktiviti navigasi direkodkan.', 'No navigation activity has been recorded.')}</p>}

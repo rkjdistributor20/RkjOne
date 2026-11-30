@@ -1,3 +1,5 @@
+import { addCalendarDays, mytDate } from '@/lib/myt';
+
 /** Roti: shelf life 5 hari dari tarikh production */
 export const ROTI_SHELF_LIFE_DAYS = 5;
 
@@ -21,16 +23,11 @@ export interface RotiBatchesResponse {
 }
 
 export function computeExpiresOn(productionDate: string): string {
- const d = new Date(productionDate + 'T00:00:00');
- d.setDate(d.getDate() + ROTI_SHELF_LIFE_DAYS);
- return d.toISOString().slice(0, 10);
+ return addCalendarDays(productionDate, ROTI_SHELF_LIFE_DAYS);
 }
 
 export function daysUntilExpiry(expiresOn: string, today = new Date()): number {
- const t = new Date(today);
- t.setHours(0, 0, 0, 0);
- const exp = new Date(expiresOn + 'T00:00:00');
- return Math.round((exp.getTime() - t.getTime()) / 86_400_000);
+ return (Date.parse(expiresOn) - Date.parse(mytDate(today))) / 86_400_000;
 }
 
 export function isRotiBatchExpired(expiresOn: string, today = new Date()): boolean {
@@ -38,10 +35,7 @@ export function isRotiBatchExpired(expiresOn: string, today = new Date()): boole
 }
 
 export function productionAgeDays(productionDate: string, today = new Date()): number {
- const t = new Date(today);
- t.setHours(0, 0, 0, 0);
- const prod = new Date(productionDate + 'T00:00:00');
- return Math.floor((t.getTime() - prod.getTime()) / 86_400_000);
+ return (Date.parse(mytDate(today)) - Date.parse(productionDate)) / 86_400_000;
 }
 
 export function isPastRotiShelfLife(productionDate: string, today = new Date()): boolean {
@@ -125,7 +119,8 @@ export function groupExpiredForReject(batches: ExpiredRotiBatch[]) {
 
 export function formatExpiryDate(isoDate: string): string {
  try {
- return new Date(isoDate + 'T00:00:00').toLocaleDateString('ms-MY', {
+ return new Date(isoDate + 'T00:00:00Z').toLocaleDateString('ms-MY', {
+ timeZone: 'UTC',
  day: 'numeric',
  month: 'short',
  year: 'numeric',

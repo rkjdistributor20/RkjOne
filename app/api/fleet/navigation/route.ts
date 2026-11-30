@@ -1,3 +1,4 @@
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -180,7 +181,7 @@ async function driverContext(profile: Profile) {
  const checklist = (session?.checklist ?? {}) as Record<string, boolean>;
  const readiness = [
   { key: 'profile', label: 'Profil driver aktif', passed: driverIds.length > 0, detail: driverIds.length ? driverRows[0].full_name : 'Profil driver belum dipautkan.' },
-  { key: 'shift', label: 'Syif aktif', passed: Boolean(session), detail: session ? `Bermula ${new Date(session.started_at).toLocaleString('ms-MY')}` : 'Mulakan syif dan pilih kenderaan.' },
+  { key: 'shift', label: 'Syif aktif', passed: Boolean(session), detail: session ? `Bermula ${new Date(session.started_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}` : 'Mulakan syif dan pilih kenderaan.' },
   { key: 'assignment', label: 'Kenderaan ditugaskan', passed: Boolean(assignment), detail: assignment ? session?.vehicle?.plate_number ?? 'Kenderaan aktif' : 'Kenderaan belum dipadankan.' },
   { key: 'acknowledged', label: 'Tanggungjawab diterima', passed: Boolean(assignment?.acknowledged_at), detail: assignment?.acknowledged_at ? 'Pengesahan driver direkodkan.' : 'Sahkan penerimaan kenderaan dahulu.' },
   { key: 'checklist', label: 'Pemeriksaan keselamatan lengkap', passed: REQUIRED_CHECKS.every((key) => checklist[key] === true), detail: 'Lampu, brek, tayar, muatan dan dokumen.' },
@@ -201,7 +202,7 @@ async function driverContext(profile: Profile) {
 async function metrics(service: any, organizationId: string, events: FleetNavigationEvent[]) {
  const location = await locationMetrics(service, organizationId);
  const today = malaysiaDate();
- const todayEvents = events.filter((event) => event.created_at.slice(0, 10) >= today);
+ const todayEvents = events.filter((event) => mytDate(event.created_at) === today);
  return {
   launches_today: todayEvents.filter((event) => event.event_type === 'LAUNCHED').length,
   active_drivers: new Set(todayEvents.filter((event) => event.event_type === 'LAUNCHED').map((event) => event.driver_name).filter(Boolean)).size,

@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDayRange, mytWeekStart } from '@/lib/myt';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -96,12 +97,9 @@ const USAGE_TYPES: { value: CashUsageType; icon: LucideIcon; hint: string }[] = 
 ];
 
 function weekStartMonday(date = new Date()) {
- const d = new Date(date);
- const day = d.getDay();
- const diff = d.getDate() - day + (day === 0 ? -6 : 1);
- d.setDate(diff);
- d.setHours(0, 0, 0, 0);
- return d;
+ const range = mytDayRange(mytWeekStart(date));
+ if (!range) throw new Error('Minggu MYT tidak sah');
+ return new Date(range.startIso);
 }
 
 function daysSince(dateIso?: string | null) {
@@ -125,6 +123,7 @@ function dateTime(value?: string | null) {
  const date = new Date(value);
  if (Number.isNaN(date.getTime())) return '-';
  return date.toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  day: '2-digit',
  month: 'short',
  hour: '2-digit',

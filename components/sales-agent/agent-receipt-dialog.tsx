@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { Printer, Share2 } from 'lucide-react';
 import type { AgentPaymentReceipt } from '@/lib/sales-agent/types';
 import { LegalEntityLogo } from '@/components/brand/legal-entity-logo';
@@ -34,6 +35,7 @@ type AgentReceiptDialogProps = {
 function formatDateTime(iso: string) {
  try {
  return new Date(iso).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  dateStyle: 'medium',
  timeStyle: 'short',
  });

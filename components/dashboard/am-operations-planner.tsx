@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { CalendarCheck2, CheckCircle2, ClipboardList, Handshake, RefreshCw, Sparkles, XCircle } from 'lucide-react';
@@ -48,12 +49,12 @@ const EVENT_OPTIONS = [
 ] as const;
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function nextMonthSameDayIso() {
- const date = new Date();
- date.setMonth(date.getMonth() + 1);
+ const date = new Date(`${mytDate()}T00:00:00Z`);
+ date.setUTCMonth(date.getUTCMonth() + 1);
  return date.toISOString().slice(0, 10);
 }
 
@@ -341,7 +342,7 @@ export function AmOperationsPlanner() {
  </p>
  <p className="mt-1 font-bold">{event.title}</p>
  <p className="mt-1 text-sm text-muted-foreground">
- {new Date(event.scheduled_date).toLocaleDateString('ms-MY')}
+ {new Date(event.scheduled_date).toLocaleDateString('ms-MY', { timeZone: 'UTC' })}
  {event.scheduled_time ? ` - ${event.scheduled_time.slice(0, 5)}` : ''}
  </p>
  </div>

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { mytDate, mytDayRange, mytWeekStart } from '@/lib/myt';
 import type { DashboardStats } from '@/types/database';
 import { fetchKioskOverviewForBranches } from '@/lib/inventory/kiosk-overview-data';
 
@@ -82,14 +83,11 @@ async function getDashboardSnapshotViaRpc(
 
 function getDashboardDateWindow() {
  const now = new Date();
- const today = now.toISOString().slice(0, 10);
- const weekStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
- const daysSinceMonday = (weekStart.getUTCDay() + 6) % 7;
- weekStart.setUTCDate(weekStart.getUTCDate() - daysSinceMonday);
+ const today = mytDate(now);
 
  return {
   today,
-  weekStart: weekStart.toISOString().slice(0, 10),
+  weekStart: mytWeekStart(now),
   monthStart: `${today.slice(0, 8)}01`,
  };
 }
@@ -249,7 +247,9 @@ export async function getPosOverview(
  branchIds: string[] | null = null,
  options?: { includeAllBranches?: boolean }): Promise<PosOverview> {
  const supabase = await createClient();
- const today = new Date().toISOString().slice(0, 10);
+ const today = mytDate();
+ const range = mytDayRange(today);
+ if (!range) throw new Error('Tarikh MYT tidak sah');
 
  const scopedBranchIds = branchIds;
  if (scopedBranchIds !== null && scopedBranchIds.length === 0) {
@@ -266,7 +266,8 @@ export async function getPosOverview(
  let shiftsQuery = supabase.from('pos_operational_shifts').select('branch_id').eq('organization_id', orgId).eq('status', 'OPEN');
 
  let recentQuery = supabase.from('pos_operational_transactions').select(
- 'id, transaction_number, total, payment_method, created_at, branch_id').eq('organization_id', orgId).eq('status', 'COMPLETED').gte('created_at', `${today}T00:00:00`).order('created_at', { ascending: false }).limit(5);
+ 'id, transaction_number, total, payment_method, created_at, branch_id').eq('organization_id', orgId).eq('status', 'COMPLETED')
+ .gte('created_at', range.startIso).lt('created_at', range.endIso).order('created_at', { ascending: false }).limit(5);
 
  if (scopedBranchIds !== null) {
  summariesQuery = summariesQuery.in('branch_id', scopedBranchIds);

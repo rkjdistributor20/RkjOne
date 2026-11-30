@@ -2,21 +2,11 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { callRpc } from '@/lib/supabase/rpc';
 import { getCurrentProfile } from '@/lib/auth/session';
+import { mytDate, mytDayRange } from '@/lib/myt';
 import {
  assertCanAccessPosBranch,
  posAccessErrorStatus,
 } from '@/lib/pos/access';
-
-function malaysiaDayRange(date: string) {
- const start = new Date(`${date}T00:00:00+08:00`);
- const end = new Date(start);
- end.setUTCDate(end.getUTCDate() + 1);
-
- return {
- startIso: start.toISOString(),
- endIso: end.toISOString(),
- };
-}
 
 function asIsoString(value: unknown) {
  if (typeof value !== 'string') return null;
@@ -36,6 +26,33 @@ function latest(values: Array<string | null>) {
  .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
 }
 
+type PosSummaryClient = Awaited<ReturnType<typeof createClient>>;
+
+async function readMytSales(
+ client: PosSummaryClient, organizationId: string, branchId: string, startIso: string, endIso: string,
+) {
+ const totals = { saleCents: 0, cashCents: 0, qrCents: 0, transactions: 0, voids: 0, refunds: 0 };
+ const pageSize = 500;
+ for (let offset = 0; ; offset += pageSize) {
+  const { data, error } = await client.from('pos_operational_transactions')
+   .select('status,total,cash_amount,qr_amount')
+   .eq('organization_id', organizationId).eq('branch_id', branchId)
+   .gte('created_at', startIso).lt('created_at', endIso)
+   .order('created_at').order('id').range(offset, offset + pageSize - 1);
+  if (error) return { totals: null, error };
+  for (const sale of data ?? []) {
+   if (sale.status === 'COMPLETED') {
+    totals.saleCents += Math.round(Number(sale.total) * 100);
+    totals.cashCents += Math.round(Number(sale.cash_amount) * 100);
+    totals.qrCents += Math.round(Number(sale.qr_amount) * 100);
+    totals.transactions++;
+   } else if (sale.status === 'VOIDED') totals.voids++;
+   else if (sale.status === 'REFUNDED') totals.refunds++;
+  }
+  if ((data?.length ?? 0) < pageSize) return { totals, error: null };
+ }
+}
+
 export async function GET(request: Request) {
  const profile = await getCurrentProfile();
  if (!profile) {
@@ -44,7 +61,9 @@ export async function GET(request: Request) {
 
  const { searchParams } = new URL(request.url);
  const branchId = searchParams.get('branch_id') ?? profile.branch_id;
- const date = searchParams.get('date') ?? new Date().toISOString().slice(0, 10);
+ const date = searchParams.get('date') ?? mytDate();
+ const range = mytDayRange(date);
+ if (!range) return NextResponse.json({ error: 'Tarikh MYT tidak sah' }, { status: 400 });
 
  if (!branchId) {
  return NextResponse.json({ error: 'Branch required' }, { status: 400 });
@@ -61,13 +80,10 @@ export async function GET(request: Request) {
 
  const db = supabase as any;
 
- const { data, error } = await supabase.from('pos_operational_daily_summaries').select('*').eq('branch_id', branchId).eq('summary_date', date).maybeSingle();
-
- if (error) {
- return NextResponse.json({ error: error.message }, { status: 500 });
- }
-
- const { startIso, endIso } = malaysiaDayRange(date);
+ const { startIso, endIso } = range;
+ // Re-read the original ledger for the selected MYT date. The legacy
+ // materialized day totals can reflect the timezone of the writer session.
+ const salesPromise = readMytSales(supabase, profile.organization_id, branchId, startIso, endIso);
  const { data: latestQrShiftClose, error: latestQrShiftCloseError } = await callRpc(
   supabase, 'latest_pos_fiuu_vt_shift_close', { p_branch_id: branchId },
  );
@@ -99,6 +115,10 @@ export async function GET(request: Request) {
  }
 
  const shiftRows = (shifts ?? []) as Array<Record<string, unknown>>;
+ const { totals, error } = await salesPromise;
+ if (error || !totals) {
+  return NextResponse.json({ error: error?.message ?? 'Ringkasan jualan MYT tidak tersedia' }, { status: 500 });
+ }
  const businessStartedAt = earliest(
  shiftRows.map((shift) =>
  asIsoString(shift.business_started_at) ?? asIsoString(shift.payroll_started_at)));
@@ -109,15 +129,15 @@ export async function GET(request: Request) {
  shiftRows.map((shift) =>
  asIsoString(shift.actual_work_ended_at) ?? asIsoString(shift.closed_at)));
 
- const summary = data ?? {
+ const summary = {
  summary_date: date,
- total_sales: 0,
- total_cash: 0,
- total_qr: 0,
- transaction_count: 0,
- void_count: 0,
- refund_count: 0,
- shift_count: 0,
+ total_sales: totals.saleCents / 100,
+ total_cash: totals.cashCents / 100,
+ total_qr: totals.qrCents / 100,
+ transaction_count: totals.transactions,
+ void_count: totals.voids,
+ refund_count: totals.refunds,
+ shift_count: shiftRows.length,
  };
 
  return NextResponse.json({

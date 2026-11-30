@@ -237,6 +237,7 @@ function documentDownloadUrl(doc: LegalEntityDocument) {
 function formatDocumentDate(value: string | null) {
  if (!value) return '-';
  return new Intl.DateTimeFormat('ms-MY', {
+ timeZone: 'Asia/Kuala_Lumpur',
  day: '2-digit',
  month: 'short',
  year: 'numeric',

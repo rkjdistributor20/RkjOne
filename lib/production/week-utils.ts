@@ -1,13 +1,11 @@
+import { mytDate, mytWeekStart } from '@/lib/myt';
+
 /** Utiliti minggu production kilang (Isnin = mula minggu) */
 
 const MS_DAY = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
 
 function pad2(value: number): string {
  return String(value).padStart(2, '0');
-}
-
-function localDateIso(date: Date): string {
- return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
 function utcDateIso(date: Date): string {
@@ -20,7 +18,7 @@ function parseIsoDateUtc(isoDate: string): Date {
 }
 
 export function todayIsoDate(): string {
- return localDateIso(new Date());
+ return mytDate();
 }
 
 export function formatProductionDayLabel(isoDate: string): string {
@@ -34,11 +32,7 @@ export function formatProductionDayLabel(isoDate: string): string {
 }
 
 export function mondayOfWeek(from: Date = new Date()): string {
- const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
- const day = d.getDay();
- const diff = d.getDate() - day + (day === 0 ? -6 : 1);
- d.setDate(diff);
- return localDateIso(d);
+ return mytWeekStart(from);
 }
 
 export function normalizeProductionWeekStart(candidateIso: string): string {
@@ -63,7 +57,7 @@ export function mondayForProductionDate(isoDate: string): string {
 
 export function activeProductionPlanningWeek(from: Date = new Date()): string {
  const currentMonday = mondayOfWeek(from);
- return from.getDay() === 0 ? addWeeks(currentMonday, 1) : currentMonday;
+ return parseIsoDateUtc(mytDate(from)).getUTCDay() === 0 ? addWeeks(currentMonday, 1) : currentMonday;
 }
 
 export function weekDayDates(mondayIso: string): string[] {

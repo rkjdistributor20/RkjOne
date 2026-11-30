@@ -1,3 +1,4 @@
+import { MYT_ZONE } from '@/lib/myt';
 import Link from 'next/link';
 import { Monitor, Store, Receipt } from 'lucide-react';
 import type { PosOverview } from '@/lib/dashboard/queries';
@@ -13,6 +14,7 @@ function formatRM(amount: number) {
 
 function formatTime(iso: string) {
  return new Date(iso).toLocaleTimeString('ms-MY', {
+ timeZone: MYT_ZONE,
  hour: '2-digit',
  minute: '2-digit',
  });

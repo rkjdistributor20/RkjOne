@@ -42,4 +42,10 @@ describe('build58mmReceipt', () => {
   expect(output).not.toContain('🍞');
   expect(output).toContain('Elmina');
  });
+
+ it('prints the original time in MYT only when the receipt contains a qualified timestamp', () => {
+  expect(build58mmReceipt({ ...receipt, created_at: '2026-11-29T23:58:45.135803+00:00' }))
+   .toContain('2026-11-30 07:58:45 MYT');
+  expect(build58mmReceipt({ ...receipt, created_at: '2026-11-29T23:58:45' })).not.toContain('MYT');
+ });
 });

@@ -1,3 +1,5 @@
+import { mytDateTime } from '@/lib/myt';
+
 export const MOVEMENT_TYPES = {
  RECEIVE: 'Stok masuk',
  TRANSFER_IN: 'Pindahan masuk',
@@ -19,17 +21,7 @@ export const MOVEMENT_FILTERS = {
 export type MovementType = keyof typeof MOVEMENT_TYPES;
 export type ReportFilters = { from: string; to: string; branchId: string };
 
-const mytDateTime = new Intl.DateTimeFormat('en-GB', {
- timeZone: 'Asia/Kuala_Lumpur',
- year: 'numeric', month: '2-digit', day: '2-digit',
- hour: '2-digit', minute: '2-digit', second: '2-digit',
- hourCycle: 'h23',
-});
-
-export function reportTime(value: string | Date) {
- const parts = Object.fromEntries(mytDateTime.formatToParts(new Date(value)).map((part) => [part.type, part.value]));
- return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
-}
+export const reportTime = mytDateTime;
 
 export function defaultReportRange(now = new Date()) {
  const to = reportTime(now).slice(0, 10);

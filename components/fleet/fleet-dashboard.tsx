@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Truck, Plus, MapPin, Package, CalendarDays, LayoutDashboard, ClipboardCheck, Route, UserRound, Pencil, Trash2, Search, MapPinned, ShieldCheck, Car, CheckCircle2, CircleAlert } from 'lucide-react';
@@ -484,7 +485,7 @@ function DriverVehicleResponsibilityPanel() {
        <p className="mt-3 text-xs leading-5 text-muted-foreground">{vehicle.responsibility_notes ?? DRIVER_VEHICLE_RESPONSIBILITIES.join(' ')}</p>
        <div className="mt-3 border-t pt-3">
         {vehicle.acknowledged_at
-         ? <p className="flex items-center gap-2 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Diterima pada {new Date(vehicle.acknowledged_at).toLocaleString('ms-MY')}</p>
+         ? <p className="flex items-center gap-2 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Diterima pada {new Date(vehicle.acknowledged_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}</p>
          : <Button size="sm" onClick={() => void acknowledge(vehicle.assignment_id)} disabled={acknowledging === vehicle.assignment_id} className="bg-amber-500 text-black hover:bg-amber-600"><ClipboardCheck className="mr-2 h-4 w-4" />Sahkan Penerimaan</Button>}
        </div>
       </article>))}
@@ -1061,7 +1062,7 @@ export function FleetDashboard() {
  {labelFor(FLEET_VEHICLE_STATUS_LABELS, log.status, log.status)}
  </span>
  <span className="text-xs text-muted-foreground">
- {new Date(log.logged_at).toLocaleString('ms-MY')}
+ {new Date(log.logged_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  </span>
  </div>
  {log.driver && (

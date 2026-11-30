@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
  Banknote,
@@ -60,18 +61,16 @@ const companyTone: Record<LegalEntityCode, string> = {
 };
 
 function isoToday() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function firstDayOfMonth() {
- const d = new Date();
- d.setDate(1);
- return d.toISOString().slice(0, 10);
+ return `${mytDate().slice(0, 7)}-01`;
 }
 
 function periodDays(start: string, end: string) {
- const s = new Date(`${start}T00:00:00`);
- const e = new Date(`${end}T00:00:00`);
+ const s = new Date(start);
+ const e = new Date(end);
  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
  return Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000) + 1);
 }

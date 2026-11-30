@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentProfile } from '@/lib/auth/session';
@@ -55,7 +56,7 @@ type BookingResult = {
 };
 
 function bookingNumber() {
- const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+ const stamp = mytDate().replace(/-/g, '');
  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
  return `BK-${stamp}-${rand}`;
 }

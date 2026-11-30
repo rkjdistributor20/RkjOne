@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { createClient } from '@/lib/supabase/server';
+import { addCalendarDays, mytDate } from '@/lib/myt';
 
 const RAW_MATERIAL_CATEGORY = 'Bahan Mentah Kilang';
 
@@ -17,9 +18,7 @@ function statusFor(
 }
 
 function dateDaysAgo(days: number) {
- const d = new Date();
- d.setDate(d.getDate() - days);
- return d.toISOString().slice(0, 10);
+ return addCalendarDays(mytDate(), -days);
 }
 
 export async function GET() {

@@ -1,5 +1,6 @@
 'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -52,7 +53,7 @@ function priorityTone(priority: string) {
 }
 
 function todayIso() {
- return new Date().toISOString().slice(0, 10);
+ return mytDate();
 }
 
 function n(value: number | string | null | undefined) {
@@ -313,7 +314,7 @@ export function FactoryGmpDashboard() {
  <TableRow key={batch.id}>
  <TableCell>
  <p className="font-mono text-xs font-semibold">{batch.batch_no}</p>
- <p className="mt-1 text-xs text-muted-foreground">{batch.created_at.slice(0, 10)}</p>
+ <p className="mt-1 text-xs text-muted-foreground">{mytDate(batch.created_at)}</p>
  </TableCell>
  <TableCell>{productName(product)}</TableCell>
  <TableCell>{batch.production_date}</TableCell>

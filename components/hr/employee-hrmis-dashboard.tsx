@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -383,6 +384,7 @@ function fmtDate(value: string | null | undefined) {
 function fmtDateTime(value: string | null | undefined) {
  if (!value) return '-';
  return new Date(value).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  day: '2-digit',
  month: 'short',
  hour: '2-digit',
@@ -606,7 +608,7 @@ function LeaveBalancePanel({
  lang: 'ms' | 'en';
  copyText: Copy;
 }) {
- const currentYear = new Date().getFullYear();
+ const currentYear = Number(mytDate().slice(0, 4));
  const current = balances.filter((balance) => balance.leave_year === currentYear);
  const rows = HR_LEAVE_TYPES.map((type) => {
  const balance = current.find((row) => row.leave_type === type) ?? balances.find((row) => row.leave_type === type) ?? null;
@@ -685,7 +687,7 @@ export function EmployeeHrmisDashboard({ data }: { data: EmployeeHrSelfServiceDa
 
  const latestRequests = requests.slice(0, 6);
  const pendingCount = requests.filter((row) => ['SUBMITTED', 'IN_REVIEW'].includes(row.status)).length;
- const currentYear = new Date().getFullYear();
+ const currentYear = Number(mytDate().slice(0, 4));
  const currentLeaveBalances = data.leave_balances.filter((balance) => balance.leave_year === currentYear);
  const annualLeave = currentLeaveBalances.find((balance) => balance.leave_type === 'ANNUAL') ?? data.leave_balances.find((balance) => balance.leave_type === 'ANNUAL') ?? null;
  const selectedLeaveBalance =

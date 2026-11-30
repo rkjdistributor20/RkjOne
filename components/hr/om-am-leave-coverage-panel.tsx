@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarDays, RefreshCw, ShieldCheck, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -58,6 +59,7 @@ function fmtDate(value: string | null | undefined) {
 function fmtDateTime(value: string | null | undefined) {
  if (!value) return '-';
  return new Date(value).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  day: '2-digit',
  month: 'short',
  hour: '2-digit',

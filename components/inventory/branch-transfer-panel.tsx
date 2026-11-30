@@ -581,8 +581,7 @@ function StockGrid({
  </td>
  <td className="px-2 py-1.5 text-xs text-muted-foreground">
  {line.production_date
- ? formatExpiryDate(
- new Date(line.production_date + 'T00:00:00').toISOString().slice(0, 10))
+ ? formatExpiryDate(line.production_date)
  : ' - '}
  </td>
  <td className="px-2 py-1.5 text-xs text-muted-foreground"> - </td>

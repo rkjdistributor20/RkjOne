@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardList, RefreshCw, UserRoundCheck, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
@@ -354,7 +355,7 @@ export function MaintenanceDashboard() {
  </div>
  <p className="text-sm leading-relaxed">{report.description}</p>
  <p className="text-xs text-muted-foreground">
- Reporter: {report.reporter?.full_name ?? '-'} - {new Date(report.created_at).toLocaleString('ms-MY')}
+ Reporter: {report.reporter?.full_name ?? '-'} - {new Date(report.created_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  </p>
  </div>
 

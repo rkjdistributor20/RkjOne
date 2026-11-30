@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { Wallet, FileText, Settings, Users, Building2 } from 'lucide-react';
@@ -51,12 +52,8 @@ export function PayrollOperationsPanel() {
  const [staff, setStaff] = useState<PayrollStaffRow[]>([]);
  const [loading, setLoading] = useState(true);
  const [expandedRun, setExpandedRun] = useState<string | null>(null);
- const [periodStart, setPeriodStart] = useState(() => {
- const d = new Date();
- d.setDate(1);
- return d.toISOString().slice(0, 10);
- });
- const [periodEnd, setPeriodEnd] = useState(new Date().toISOString().slice(0, 10));
+ const [periodStart, setPeriodStart] = useState(() => `${mytDate().slice(0, 7)}-01`);
+ const [periodEnd, setPeriodEnd] = useState(() => mytDate());
  const [generating, setGenerating] = useState(false);
  const [editRates, setEditRates] = useState<Record<string, string>>({});
 

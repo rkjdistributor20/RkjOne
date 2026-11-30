@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Printer, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRM } from '@/lib/pos/utils';
+import { receiptMytTime } from '@/lib/pos/receipt-format';
 import type { SaleResult } from '@/lib/pos/types';
 import { openReceiptCashDrawer, printReceiptDirect, type ReceiptPrinterStatus } from '@/lib/pos/receipt-printer-client';
 import { ReceiptPrinterSettings } from '@/components/pos/receipt-printer-settings';
@@ -105,6 +106,7 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName }: Recei
  ]);
 
  if (!receipt) return null;
+ const soldAt = receiptMytTime(receipt);
 
  async function handlePrint() {
   if (!directPrinterReady) {
@@ -135,6 +137,7 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName }: Recei
    branchName ?? '',
    `Receipt: ${receipt!.receipt_number}`,
    `TX: ${receipt!.transaction_number}`,
+   soldAt ?? '',
    '---',
    ...receipt!.items.map((item) => `${item.quantity}x ${item.name} - ${formatRM(item.line_total)}`),
    '---',
@@ -166,6 +169,7 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName }: Recei
       <p className="text-xs text-muted-foreground">{branchName}</p>
       <p className="text-xs">{receipt.receipt_number}</p>
       <p className="text-xs">{receipt.transaction_number}</p>
+      {soldAt && <p className="text-xs">{soldAt}</p>}
      </div>
      <Separator />
      {receipt.items.map((item, index) => (

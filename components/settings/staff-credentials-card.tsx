@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useState } from 'react';
 import { Copy, Check, KeyRound, Mail } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -98,7 +99,7 @@ export function StaffCredentialsCard({
  {lastLoginAt && (
  <p className="text-xs text-muted-foreground">
  Log masuk terakhir:{' '}
- {new Date(lastLoginAt).toLocaleString('ms-MY')}
+ {new Date(lastLoginAt).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  </p>)}
 
  <p className="text-xs text-muted-foreground">

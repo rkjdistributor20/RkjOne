@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -118,7 +119,7 @@ function profileStatus(person: HrStaffPerson) {
  return { label: 'Profil HR lengkap', tone: 'default' as const };
 }
 
-function leaveBalanceFor(person: HrStaffPerson, leaveType: HrLeaveType, year = new Date().getFullYear()) {
+function leaveBalanceFor(person: HrStaffPerson, leaveType: HrLeaveType, year = Number(mytDate().slice(0, 4))) {
  return (
  person.leave_balances?.find((balance) => balance.leave_year === year && balance.leave_type === leaveType) ??
  person.leave_balances?.find((balance) => balance.leave_type === leaveType) ??
@@ -667,7 +668,7 @@ function HrManagementStaffGapPanel({
  ...data.unassigned,
  ...data.group_owners,
  ];
- const currentYear = new Date().getFullYear();
+ const currentYear = Number(mytDate().slice(0, 4));
  const activeRequests = data.service_requests.filter((request) =>
  ['SUBMITTED', 'IN_REVIEW'].includes(request.status));
  const staffWithoutPortal = people.filter((person) =>
@@ -897,6 +898,7 @@ export function CompanyHrCard({
 function fmtRequestDate(value: string | null | undefined) {
  if (!value) return '-';
  return new Date(value).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  day: '2-digit',
  month: 'short',
  hour: '2-digit',
@@ -1230,7 +1232,7 @@ function CompanyLeaveBalanceContent({
  company: HrCompanyGroup | null;
  onEditBalance: (person: HrStaffPerson, leaveType: HrLeaveType) => void;
 }) {
- const currentYear = new Date().getFullYear();
+ const currentYear = Number(mytDate().slice(0, 4));
  const localPeople = company
  ? company.people
  .filter((person) => person.worker_type === 'LOCAL' && person.staff_id)
@@ -2029,7 +2031,7 @@ async function handleServiceRequestStatus(
  return;
  }
 
- const year = new Date().getFullYear();
+ const year = Number(mytDate().slice(0, 4));
  const current = leaveBalanceFor(person, leaveType, year);
  setLeaveEditor({
  person,

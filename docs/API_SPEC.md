@@ -571,3 +571,14 @@ Preferred route-level status codes:
 | `404` | Row not found or not visible. |
 | `409` | Duplicate or conflict. |
 | `500` | Unexpected server or DB error. |
+
+# Malaysia business clock
+
+Display times, date defaults and timestamp filters use `Asia/Kuala_Lumpur` independently
+of browser or server timezone. Stored instants and Fiuu payloads stay unchanged.
+`GET /api/pos/summary` uses the requested MYT date (MYT today by default) and
+reads operational transactions within [MYT midnight, next MYT midnight), not
+the legacy precomputed day totals. Date-only fields retain their original label.
+Legacy database summaries used by some HQ/AM cards and generated Finance reports
+are not reclassified by this web release. Reconcile their UTC/MYT day buckets
+against the immutable operational ledger before changing their accounting basis.

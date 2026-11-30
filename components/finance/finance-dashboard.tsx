@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate, mytDateTime } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -142,11 +143,11 @@ export function FinanceDashboard() {
  });
  const [reconForm, setReconForm] = useState({
  branch_id: '',
- reconciliation_date: new Date().toISOString().slice(0, 10),
+ reconciliation_date: mytDate(),
  expected_cash: '',
  actual_cash: '',
  });
- const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+ const [reportDate, setReportDate] = useState(mytDate());
 
  const loadCore = useCallback(async () => {
  setLoading(true);
@@ -599,8 +600,9 @@ export function FinanceDashboard() {
  </div>
  <p className="text-xs text-muted-foreground">
  {payment.transaction?.transaction_number ?? payment.gateway_ref ?? payment.id} -{' '}
- {new Date(payment.created_at).toLocaleString('ms-MY')}
+ QR dijana {mytDateTime(payment.created_at)} MYT
  </p>
+ {payment.paid_at && <p className="text-xs text-muted-foreground">Disahkan {mytDateTime(payment.paid_at)} MYT</p>}
  {typeof verifiedBy === 'string' && (
  <p className="text-xs text-muted-foreground">Disemak oleh {verifiedBy}</p>)}
  </div>
@@ -673,7 +675,7 @@ export function FinanceDashboard() {
  </div>
  <p className="font-mono text-xs">Order: {review.order_id ?? review.id}</p>
  <p className="text-xs text-muted-foreground">
- Dibuat {new Date(review.created_at).toLocaleString('ms-MY')}
+ Dibuat {mytDateTime(review.created_at)} MYT
  </p>
  </div>
  <p className="text-lg font-bold tabular-nums">{fmt(Number(review.amount_rm))}</p>
@@ -684,7 +686,7 @@ export function FinanceDashboard() {
  <div><span className="text-muted-foreground">Bilangan ralat</span><br />{review.error_count}</div>
  <div>
  <span className="text-muted-foreground">Masa ralat</span><br />
- {review.error_at ? new Date(review.error_at).toLocaleString('ms-MY') : '-'}
+ {review.error_at ? `${mytDateTime(review.error_at)} MYT` : '-'}
  </div>
  <div><span className="text-muted-foreground">Keadaan semakan</span><br />{review.review_state ?? '-'}</div>
  {review.last_provider_evidence && (
@@ -825,7 +827,7 @@ export function FinanceDashboard() {
  <div className="text-right">
  <p className="font-medium">{fmt(b.amount)}</p>
  <p className="text-xs text-muted-foreground">
- {new Date(b.banked_at).toLocaleString('ms-MY')}
+ {new Date(b.banked_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}
  </p>
  </div>
  </div>))}

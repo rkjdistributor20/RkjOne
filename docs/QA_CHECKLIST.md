@@ -290,3 +290,11 @@ Current review findings to fix before UI/external integration:
 - [x] Service-role portal routes check `canAccessSalesAgent()` before reading/writing Sales Agent data.
 - [x] Anonymous Sales Agent catalog and price-group routes return JSON `401`.
 - [ ] Real-account role UAT confirms Staff/AM/HR cannot access Sales Agent portal APIs and Sales Agent/Admin roles can still complete expected flows.
+
+## Malaysia business clock
+
+- Verify one existing QR receipt across POS history and the operational report,
+  with original sale time distinct from payment confirmation.
+- Under UTC and a different client timezone, check both sides of MYT midnight,
+  a month/week rollover, shift close input conversion and date-only batch labels.
+  Do not trigger a live payment or change prior transactions for this check.

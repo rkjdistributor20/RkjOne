@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate, mytDateTime, parseMytLocalDateTime } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
  AlertTriangle, Banknote, CalendarClock, Car, CheckCircle2, ClipboardCheck,
@@ -46,7 +47,7 @@ function gpsSummary(item: CompanyVehicleRecord, locale: string) {
  if (item.gps.active) return locale === 'en' ? `${movement} - current` : `${movement} - terkini`;
  const eventTime = item.gps.event_ts ? new Date(item.gps.event_ts) : null;
  const timestamp = eventTime && Number.isFinite(eventTime.getTime())
-  ? eventTime.toLocaleString(locale === 'en' ? 'en-MY' : 'ms-MY')
+  ? eventTime.toLocaleString(locale === 'en' ? 'en-MY' : 'ms-MY', { timeZone: MYT_ZONE })
   : (locale === 'en' ? 'unknown time' : 'masa tidak diketahui');
  return locale === 'en' ? `Last data: ${timestamp}` : `Data terakhir: ${timestamp}`;
 }
@@ -75,8 +76,8 @@ export function CompanyVehicleDashboard() {
   setVehicle(selected);
   setDialog(kind);
   setForm({
-   expense_date: new Date().toISOString().slice(0, 10),
-   incident_at: new Date().toISOString().slice(0, 16),
+   expense_date: mytDate(),
+   incident_at: mytDateTime().slice(0, 16).replace(' ', 'T'),
    usage_type: 'COMPANY', expense_type: 'FUEL', document_type: 'ROAD_TAX',
    incident_type: 'ACCIDENT', severity: 'MEDIUM', custodian_profile_id: selected.company_custodian_profile_id ?? '',
    vehicle_category: selected.vehicle_category,
@@ -112,7 +113,12 @@ export function CompanyVehicleDashboard() {
   } else if (dialog === 'document') {
    await runAction({ action: 'SAVE_DOCUMENT', vehicle_id: vehicle.id, document_type: form.document_type, document_name: form.document_name, document_url: form.document_url, issued_at: form.issued_at, expires_at: form.expires_at }, text('Dokumen disimpan.', 'Document saved.'));
   } else if (dialog === 'incident') {
-   await runAction({ action: 'REPORT_INCIDENT', vehicle_id: vehicle.id, incident_type: form.incident_type, severity: form.severity, incident_at: form.incident_at ? new Date(form.incident_at).toISOString() : undefined, location: form.location, description: form.description, estimated_cost: numeric('estimated_cost') }, text('Insiden dilaporkan kepada pengurusan.', 'Incident reported to management.'));
+   const incidentTime = form.incident_at ? parseMytLocalDateTime(form.incident_at) : null;
+   if (form.incident_at && !incidentTime) {
+    toast.error(text('Masa kejadian MYT tidak sah.', 'Invalid incident time (MYT).'));
+    return;
+   }
+   await runAction({ action: 'REPORT_INCIDENT', vehicle_id: vehicle.id, incident_type: form.incident_type, severity: form.severity, incident_at: incidentTime?.toISOString(), location: form.location, description: form.description, estimated_cost: numeric('estimated_cost') }, text('Insiden dilaporkan kepada pengurusan.', 'Incident reported to management.'));
   } else if (dialog === 'assign') {
    await runAction({ action: 'ASSIGN', vehicle_id: vehicle.id, custodian_profile_id: form.custodian_profile_id, odometer_km: numeric('odometer_km'), notes: form.notes }, text('Serahan penjaga dikemas kini.', 'Custodian handover updated.'));
   } else if (dialog === 'category') {
@@ -183,7 +189,7 @@ export function CompanyVehicleDashboard() {
        <MiniStat label={text('Insiden', 'Incidents')} value={item.open_incidents} warn={item.open_incidents > 0} />
       </div>
      </div>
-     {item.active_usage && <div className="mx-4 mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-950"><p className="font-medium">{item.active_usage.purpose}</p><p className="mt-0.5 text-xs text-blue-800">{item.active_usage.destination || text('Destinasi tidak dinyatakan', 'Destination not specified')} - {new Date(item.active_usage.started_at).toLocaleString(locale === 'en' ? 'en-MY' : 'ms-MY')}</p></div>}
+     {item.active_usage && <div className="mx-4 mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-950"><p className="font-medium">{item.active_usage.purpose}</p><p className="mt-0.5 text-xs text-blue-800">{item.active_usage.destination || text('Destinasi tidak dinyatakan', 'Destination not specified')} - {new Date(item.active_usage.started_at).toLocaleString(locale === 'en' ? 'en-MY' : 'ms-MY', { timeZone: MYT_ZONE })}</p></div>}
      <div className="flex flex-wrap gap-2 border-t bg-neutral-50 p-3">
       {(data.can_manage || item.company_custodian_profile_id === data.current_profile_id) && <>
        <Button size="sm" onClick={() => open('usage', item)} disabled={!data.can_manage && !item.assignment_acknowledged_at} className={item.active_usage ? 'bg-blue-700 hover:bg-blue-800' : 'bg-neutral-900 hover:bg-neutral-800'}><Route className="mr-2 h-4 w-4" />{item.active_usage ? text('Tamat perjalanan', 'End trip') : text('Mula perjalanan', 'Start trip')}</Button>

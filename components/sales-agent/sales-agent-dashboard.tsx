@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -634,7 +635,7 @@ export function SalesAgentDashboard() {
  const sub = o.subscription;
  const expired =
  sub?.status === 'EXPIRED' ||
- (sub?.status === 'ACTIVE' && sub.period_end < new Date().toISOString().slice(0, 10));
+ (sub?.status === 'ACTIVE' && sub.period_end < mytDate());
  const pendingPay = sub?.status === 'PENDING';
 
  return (
@@ -1598,7 +1599,7 @@ function AdminSalesAgentManagement({ workflow }: { workflow: ReturnType<typeof g
  <div key={event.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
  <div>
  <p className="font-medium">{event.company_name}</p>
- <p className="text-xs text-muted-foreground">{event.reason ?? event.price_group_name ?? '-'} - {new Date(event.created_at).toLocaleString('ms-MY')}</p>
+ <p className="text-xs text-muted-foreground">{event.reason ?? event.price_group_name ?? '-'} - {new Date(event.created_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })}</p>
  </div>
  <Badge variant={event.event_type === 'ARCHIVED' ? 'secondary' : 'outline'}>{event.event_type}</Badge>
  </div>))}

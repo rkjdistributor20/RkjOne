@@ -390,6 +390,7 @@ export function SystemHealthPanel() {
                 {ui("Dijana")}{" "}
                 {new Date(snapshot.generated_at).toLocaleString(
                   locale === "en" ? "en-MY" : "ms-MY",
+                  { timeZone: "Asia/Kuala_Lumpur" },
                 )}
               </Badge>
             </div>

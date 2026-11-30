@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronUp, Clock3, ExternalLink, Factory, Gauge, MapPinned, Package, RefreshCw, Satellite, Sparkles, Truck, Users, Warehouse, WifiOff } from 'lucide-react';
@@ -206,6 +207,7 @@ function CartrackGpsPanel({
  const statusVariant = status === 'ok' ? 'default' : status === 'not_configured' ? 'secondary' : 'destructive';
  const lastSync = gps?.fetched_at
  ? new Date(gps.fetched_at).toLocaleString('ms-MY', {
+ timeZone: MYT_ZONE,
  dateStyle: 'medium',
  timeStyle: 'short',
  })
@@ -308,7 +310,7 @@ function GpsVehicleRow({ vehicle }: { vehicle: FleetGpsVehicleStatus }) {
  ? `${vehicle.latitude.toFixed(5)}, ${vehicle.longitude.toFixed(5)}`
  : 'Lokasi belum diterima');
  const updated = vehicle.event_ts
- ? new Date(vehicle.event_ts).toLocaleString('ms-MY')
+ ? new Date(vehicle.event_ts).toLocaleString('ms-MY', { timeZone: MYT_ZONE })
  : 'Belum ada masa live';
 
  return (

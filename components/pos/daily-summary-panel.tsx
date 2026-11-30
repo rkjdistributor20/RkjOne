@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { formatRM } from '@/lib/pos/utils';
 import { usePosStore } from '@/stores/pos-store';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +11,7 @@ function formatTime(value?: string | null) {
  const date = new Date(value);
  if (Number.isNaN(date.getTime())) return '-';
  return date.toLocaleTimeString('ms-MY', {
+ timeZone: MYT_ZONE,
  hour: '2-digit',
  minute: '2-digit',
  });
@@ -88,7 +90,7 @@ export function DailySummaryPanel() {
  <Card>
  <CardHeader className="pb-2">
  <CardTitle className="text-sm font-medium">
- Hari Ini - {summary.summary_date}
+ Hari Ini - {summary.summary_date} (MYT)
  </CardTitle>
  </CardHeader>
  <CardContent className="space-y-1 text-sm">

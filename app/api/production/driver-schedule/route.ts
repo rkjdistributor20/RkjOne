@@ -1,3 +1,4 @@
+import { mytDate } from '@/lib/myt';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -199,8 +200,8 @@ export async function GET(request: Request) {
  const url = new URL(request.url);
  const from = url.searchParams.get('from') ?? undefined;
  const to = url.searchParams.get('to') ?? undefined;
- const fromDate = from ?? new Date().toISOString().slice(0, 10);
- const toDate = to ?? new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+ const fromDate = from ?? mytDate();
+ const toDate = to ?? mytDate(new Date(Date.now() + 90 * 86400000));
 
  const supabase = await createClient();
  const { data, error } = await inventoryRpc(supabase, 'get_driver_work_schedule', {

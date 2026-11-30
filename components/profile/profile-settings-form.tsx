@@ -1,5 +1,6 @@
 'use client';
 
+import { MYT_ZONE } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
  Briefcase,
@@ -647,7 +648,7 @@ export function ProfileSettingsForm() {
  <dt className="text-xs text-muted-foreground">Tarikh Daftar Portal</dt>
  <dd className="font-medium">
  {profile.joined_at
- ? new Date(profile.joined_at).toLocaleDateString('ms-MY')
+ ? new Date(profile.joined_at).toLocaleDateString('ms-MY', { timeZone: MYT_ZONE })
  : ' - '}
  </dd>
  </div>
@@ -655,7 +656,7 @@ export function ProfileSettingsForm() {
  <dt className="text-xs text-muted-foreground">Log Masuk Terakhir</dt>
  <dd className="font-medium">
  {profile.last_login_at
- ? new Date(profile.last_login_at).toLocaleString('ms-MY')
+ ? new Date(profile.last_login_at).toLocaleString('ms-MY', { timeZone: MYT_ZONE })
  : ' - '}
  </dd>
  </div>
