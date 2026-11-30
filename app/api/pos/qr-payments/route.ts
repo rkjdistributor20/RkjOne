@@ -54,6 +54,7 @@ import {
 } from '@/lib/pos/payment-idempotency';
 import type { CreateSalePayload } from '@/lib/pos/types';
 import type { Json } from '@/types/database';
+import { posPaymentFingerprintFromSalePayload } from '@/lib/pos/payment-fingerprint';
 
 type ExistingPayment = {
  id: string;
@@ -76,6 +77,39 @@ type FiuuPaymentTransport = {
  integration: 'opa' | 'vt_app' | 'cloudecr';
  environment: 'sandbox' | 'production';
 };
+
+type RecoveryDevice = { id: string; deviceCode: string; enrollmentGeneration: number; branchCode: string | null };
+
+function blockingVtPayment(
+ payment: ExistingPayment, intent: PosPaymentIntentIdentity, transport: FiuuPaymentTransport, device?: RecoveryDevice,
+) {
+ if (!device?.branchCode || transport.integration !== 'vt_app' || payment.provider !== 'fiuu_vt'
+  || payment.branch_id !== intent.branchId || payment.shift_id !== intent.shiftId
+  || payment.created_by !== intent.createdBy || payment.fiuu_vt_cashier_released_at
+  || (payment.status !== 'PENDING' && payment.status !== 'REPORTED')
+  || !payment.provider_order_id || payment.provider_order_id !== buildFiuuVtOrderId(payment.id)
+  || !payment.expires_at || !Number.isFinite(Date.parse(payment.expires_at))) return null;
+ const old = payment.sale_payload;
+ const next = intent.salePayload;
+ if (!old || typeof old !== 'object' || Array.isArray(old) || !next || typeof next !== 'object' || Array.isArray(next)
+  || old.fiuu_device_id !== device.id || old.fiuu_device_code !== device.deviceCode
+  || Number(old.fiuu_enrollment_generation) !== device.enrollmentGeneration
+  || old.fiuu_branch_code !== device.branchCode
+  || old.branchId !== payment.branch_id || old.shiftId !== payment.shift_id
+  || typeof old.cart_session_id !== 'string' || !old.cart_session_id
+  || typeof next.cart_session_id !== 'string' || !next.cart_session_id || old.cart_session_id === next.cart_session_id
+  || old.payment_method !== 'QR' || old.cash_amount !== 0
+  || typeof old.qr_amount !== 'number' || old.qr_amount <= 0
+  || old.qr_amount !== Number(payment.amount_rm)) return null;
+ const fingerprint = posPaymentFingerprintFromSalePayload(old);
+ if (!fingerprint) return null;
+ return {
+  id: payment.id, status: payment.status, amountRm: old.qr_amount, expiresAt: payment.expires_at,
+  orderId: payment.provider_order_id, cartFingerprint: fingerprint,
+  branchId: payment.branch_id, shiftId: payment.shift_id, newCartSessionId: next.cart_session_id,
+  environment: transport.environment,
+ };
+}
 
 export const maxDuration = 100;
 
@@ -122,6 +156,7 @@ function existingPaymentResponse(
  expected: PosPaymentIntentIdentity,
  transport: FiuuPaymentTransport,
  conflictMode: 'IDEMPOTENCY_KEY_REUSED' | 'FIUU_ACTIVE_ATTEMPT_EXISTS' = 'IDEMPOTENCY_KEY_REUSED',
+ device?: RecoveryDevice,
 ) {
  const matches = payment.provider === transport.provider && isSamePosPaymentIntent({
   branchId: payment.branch_id,
@@ -131,14 +166,17 @@ function existingPaymentResponse(
   salePayload: payment.sale_payload,
  }, expected);
  if (!matches) {
+  const recovery = conflictMode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
+   ? blockingVtPayment(payment, expected, transport, device) : null;
   return NextResponse.json(
    {
     error: conflictMode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
      ? 'Selesaikan percubaan QR aktif sebelum memulakan jualan QR yang lain.'
      : 'Kunci percubaan QR telah digunakan untuk bayaran yang berbeza.',
     mode: conflictMode,
+    ...(recovery ? { blocking_vt_payment: recovery } : {}),
    },
-   { status: 409 });
+   { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
  }
 
  if (payment.provider === 'fiuu_vt' && payment.fiuu_vt_cashier_released_at) {
@@ -586,6 +624,7 @@ export async function POST(request: Request) {
    expectedIntent,
    transport,
    'FIUU_ACTIVE_ATTEMPT_EXISTS',
+   device,
   );
  }
 
@@ -624,6 +663,7 @@ export async function POST(request: Request) {
    expectedIntent,
    transport,
    'FIUU_ACTIVE_ATTEMPT_EXISTS',
+   device,
   );
  }
 
@@ -713,6 +753,7 @@ export async function POST(request: Request) {
      expectedIntent,
       transport,
      'FIUU_ACTIVE_ATTEMPT_EXISTS',
+     device,
     );
    }
     const { data: racedDevicePayment } = await activeEndpointQuery().maybeSingle();
@@ -722,6 +763,7 @@ export async function POST(request: Request) {
       expectedIntent,
       transport,
       'FIUU_ACTIVE_ATTEMPT_EXISTS',
+     device,
      );
     }
   }

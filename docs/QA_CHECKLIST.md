@@ -4,6 +4,11 @@ Last updated: 2026-11-04
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- With a prior Fiuu VT QR and a different cart, QR creation stays blocked.
+  Check the recovery action uses the original reference, does not submit a
+  new SALE or clear the new cart, and is unavailable for mismatched device,
+  cashier/shift or mixed tenders. A timer expiry remains an unresolved status.
+
 ## Laporan operasi POS
 
 - Read an open branch and an existing closed shift. Cross-check stock

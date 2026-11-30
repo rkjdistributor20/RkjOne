@@ -220,6 +220,81 @@ afterEach(() => {
  vi.unstubAllGlobals();
 });
 
+describe('Fiuu VT conflict: recover the old order without a second SALE', () => {
+ const paymentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const orderId = `RKJ_${paymentId.replaceAll('-', '').toUpperCase()}`;
+ function arrangeConflict(difference: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) {
+  mocks.getPosQrPaymentMode.mockReturnValue('fiuu_vt');
+  mocks.isFiuuVtEnabledForBranch.mockReturnValue(true);
+  mocks.isFiuuVtNewSaleEnabledForBranch.mockReturnValue(true);
+  const { adminQuery } = arrangeReadyPaymentPath();
+  adminQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null }) // Idempotency key
+   .mockResolvedValueOnce({ data: null, error: null }) // Paid-cart check
+   .mockResolvedValueOnce({
+    data: {
+     id: paymentId, status: 'PENDING', amount_rm: 10, branch_id: BRANCH_ID, shift_id: SHIFT_ID,
+     created_by: '55555555-5555-4555-8555-555555555555',
+     provider: 'fiuu_vt', provider_order_id: orderId, expires_at: '2026-11-30T11:37:54Z',
+     fiuu_vt_cashier_released_at: null,
+     sale_payload: {
+      branchId: BRANCH_ID, shiftId: SHIFT_ID, cart_session_id: 'previous-cart-001',
+      payment_method: 'QR', cash_amount: 0, qr_amount: 10,
+      items: [{ product_id: PRODUCT_ID, quantity: 4 }],
+      fiuu_branch_code: 'BR001', fiuu_device_id: '77777777-7777-4777-8777-777777777777',
+      fiuu_device_code: 'POS-BR001-TEST', fiuu_enrollment_generation: 1, ...difference,
+     }, ...overrides,
+    },
+    error: null,
+   });
+  return adminQuery;
+ }
+
+ it('allows an authorized cashier to select the original full QR, not the new cart', async () => {
+  const query = arrangeConflict();
+  const res = await POST(paymentRequest('new-cart-002'));
+  expect(res.status).toBe(409);
+  const data = await res.json();
+  expect(data).toMatchObject({
+   mode: 'FIUU_ACTIVE_ATTEMPT_EXISTS',
+   blocking_vt_payment: { id: paymentId, orderId, status: 'PENDING', amountRm: 10, newCartSessionId: 'new-cart-002' },
+  });
+  expect(JSON.parse(data.blocking_vt_payment.cartFingerprint).cartSessionId).toBe('previous-cart-001');
+  expect(data.blocking_vt_payment).not.toHaveProperty('sale_payload');
+  expect(query.insert).not.toHaveBeenCalled();
+  expect(mocks.createFiuuDynamicQr).not.toHaveBeenCalled();
+ });
+
+ it.each([
+  [{ payment_method: 'MIXED', cash_amount: 2 }, {}],
+  [{ fiuu_enrollment_generation: 2 }, {}],
+  [{ fiuu_device_code: 'POS-OTHER' }, {}],
+  [{ fiuu_branch_code: 'BR004' }, {}],
+  [{ cart_session_id: 'new-cart-002' }, {}],
+  [{ cart_session_id: undefined }, {}],
+  [{}, { created_by: 'other-cashier' }],
+  [{}, { shift_id: 'other-shift' }],
+  [{}, { provider_order_id: 'wrong-fiuu-order' }],
+ ])('keeps the guard and suppresses recovery metadata for unsafe scope %#', async (sale, row) => {
+  const query = arrangeConflict(sale, row);
+  const res = await POST(paymentRequest('new-cart-002'));
+  expect(res.status).toBe(409);
+  expect(await res.json()).not.toHaveProperty('blocking_vt_payment');
+  expect(query.insert).not.toHaveBeenCalled();
+ });
+
+ it('preserves validated conflict information in the client error without treating it as payment success', async () => {
+  arrangeConflict();
+  vi.stubGlobal('fetch', vi.fn(async () => POST(paymentRequest('new-cart-002'))));
+  await expect(createPosQrPayment({
+   branchId: BRANCH_ID, shiftId: SHIFT_ID, cart_session_id: 'new-cart-002',
+   payment_method: 'QR', cash_amount: 0, qr_amount: 2.5, items: [{ product_id: PRODUCT_ID, quantity: 1 }],
+  }, 'fiuu-vt-client-attempt-0002')).rejects.toMatchObject({
+   name: 'PosQrPaymentError', status: 409,
+   blockingVtPayment: { id: paymentId, amountRm: 10, status: 'PENDING' },
+  });
+ });
+});
+
 describe('Fiuu VT create with a lost server response', () => {
  it.each(['offline', 'gateway 502'])('reuses the committed attempt after %s', async (fault) => {
   mocks.getPosQrPaymentMode.mockReturnValue('fiuu_vt');

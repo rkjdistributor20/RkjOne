@@ -1,5 +1,11 @@
 # RKJ One API Spec
 
+`POST /api/pos/qr-payments` keeps returning HTTP 409 when a different cart
+conflicts with a live Fiuu attempt. For an exact same cashier, open shift,
+branch and registered tablet enrollment, a full-Fiuu-VT QR with a distinct
+cart may include `blocking_vt_payment` for original-order STATUS recovery.
+This does not allocate a new QR, release the lane or assert cancellation.
+
 ## Laporan operasi POS
 
 - `GET /api/pos/branch-overview?branch_id=<uuid>` returns the current kiosk

@@ -221,8 +221,14 @@ describe('Fiuu VT cashier flow', () => {
   expect(terminalFlow).toContain('removeStoredQrPayment()');
   expect(terminalFlow).not.toContain('clearCart()');
   expect(paymentDialog).toContain('Cuba bayaran QR semula');
-  expect(paymentDialog).toContain('Semak status & lepaskan kaunter');
-  expect(paymentDialog).toContain('Selepas Fiuu mengesahkan tamat, troli kekal');
+  expect(paymentDialog).toContain('Tamat tempoh paparan bukan pengesahan pembatalan');
+  expect(paymentDialog).toContain('Fiuu mengesahkan QR telah tamat. Troli dikekalkan');
+  const start = paymentDialog.indexOf('function showOriginalQr()');
+  const end = paymentDialog.indexOf('<Dialog open={open} onOpenChange={handleDialogOpenChange}>', start);
+  const recovery = paymentDialog.slice(start, end);
+  expect(recovery).toContain('current.cartSessionId !== original.newCartSessionId');
+  expect(recovery).toContain('cartFingerprint: original.cartFingerprint');
+  expect(recovery).not.toMatch(/launchFiuuVtSale|clearCart\(\)|createPosQrPayment/);
   expect(paymentDialog).toContain('Pelepasan selamat boleh mengambil kira-kira 30 saat');
  });
 

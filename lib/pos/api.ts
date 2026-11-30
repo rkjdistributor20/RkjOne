@@ -37,6 +37,37 @@ export type FiuuVtRetryLimitReason =
  | 'PAYMENT_EXPIRED'
  | 'STATUS_ATTEMPT_BUDGET_EXHAUSTED';
 
+export type BlockingFiuuVtPayment = {
+ id: string;
+ status: 'PENDING' | 'REPORTED';
+ amountRm: number;
+ expiresAt: string;
+ orderId: string;
+ cartFingerprint: string;
+ branchId: string;
+ shiftId: string;
+ newCartSessionId: string;
+ environment: 'sandbox' | 'production';
+};
+
+function parseBlockingFiuuVtPayment(data: unknown): BlockingFiuuVtPayment | null {
+ if (!data || typeof data !== 'object' || !('blocking_vt_payment' in data)) return null;
+ const raw = data.blocking_vt_payment;
+ if (!raw || typeof raw !== 'object') return null;
+ const v = raw as Partial<BlockingFiuuVtPayment>;
+ return typeof v.id === 'string' && typeof v.orderId === 'string'
+  && /^RKJ_[0-9A-F]{32}$/.test(v.orderId)
+  && `RKJ_${v.id.replaceAll('-', '').toUpperCase()}` === v.orderId
+  && (v.status === 'PENDING' || v.status === 'REPORTED')
+  && typeof v.amountRm === 'number' && Number.isFinite(v.amountRm) && v.amountRm > 0
+  && typeof v.expiresAt === 'string' && Number.isFinite(Date.parse(v.expiresAt))
+  && typeof v.cartFingerprint === 'string' && v.cartFingerprint.length > 0
+  && typeof v.branchId === 'string' && typeof v.shiftId === 'string'
+  && typeof v.newCartSessionId === 'string' && v.newCartSessionId.length > 0
+  && (v.environment === 'sandbox' || v.environment === 'production')
+  ? v as BlockingFiuuVtPayment : null;
+}
+
 const referenceCache = new Map<string, { expiresAt: number; value: unknown }>();
 
 async function fetchCachedJson<T>(
@@ -322,7 +353,9 @@ export async function createPosQrPayment(
      && Number.isFinite(data.retry_after_ms)
      ? Math.max(0, Math.min(30_000, Math.ceil(data.retry_after_ms)))
      : null;
-   throw new PosQrPaymentError(error.message, error.status, mode, retryAfterMs);
+   const blocker = error.status === 409 && mode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
+    ? parseBlockingFiuuVtPayment(data) : null;
+   throw new PosQrPaymentError(error.message, error.status, mode, retryAfterMs, null, null, blocker);
   }
   throw error;
  }
@@ -634,6 +667,7 @@ export class PosQrPaymentError extends Error {
   readonly retryAfterMs: number | null = null,
   readonly activeOperation: FiuuVtActiveOperation | null = null,
   readonly reason: FiuuVtRetryLimitReason | null = null,
+  readonly blockingVtPayment: BlockingFiuuVtPayment | null = null,
  ) {
   super(message);
   this.name = 'PosQrPaymentError';

@@ -4,6 +4,10 @@ Last updated: 2026-11-04
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
+  on the original tablet and distinguish display expiry from provider status.
+  Validate with original references and no new production payment.
+
 ## Laporan operasi POS
 
 - POS Hari Ini and AM branch details show current kiosk stock and actual

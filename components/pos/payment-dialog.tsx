@@ -113,6 +113,7 @@ type ActiveQrPayment = {
  integration: 'opa' | 'vt_app' | 'cloudecr';
  providerOrderId: string | null;
  cartFingerprint: string;
+ recoveryOnly?: true;
 };
 
 type QrPaymentStatus = 'PENDING' | 'REPORTED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED' | 'QUARANTINED';
@@ -692,6 +693,7 @@ export function PaymentDialog({
  const processFiuuVtResultRef = useRef<(result: FiuuVtNativeCallbackResult) => Promise<void>>(async () => undefined);
  const statusCheckInFlightRef = useRef<Promise<void> | null>(null);
 	const [qrPollError, setQrPollError] = useState<string | null>(null);
+ const [blockingVtPayment, setBlockingVtPayment] = useState<PosQrPaymentError['blockingVtPayment']>(null);
 	const [checkingQrStatus, setCheckingQrStatus] = useState(false);
 	const [qrImageError, setQrImageError] = useState(false);
 	const [qrImageRetry, setQrImageRetry] = useState(0);
@@ -1064,6 +1066,7 @@ export function PaymentDialog({
  setQrStatus('PENDING');
  setQrSecondsRemaining(0);
 	setQrPollError(null);
+ setBlockingVtPayment(null);
 	setCheckingQrStatus(false);
 	setQrImageError(false);
 	setQrImageRetry(0);
@@ -4295,11 +4298,48 @@ export function PaymentDialog({
   qr_amount: payload.qr_amount,
  });
  } catch (err) {
+ if (err instanceof PosQrPaymentError && err.mode === 'FIUU_ACTIVE_ATTEMPT_EXISTS') {
+  setBlockingVtPayment(err.blockingVtPayment);
+  toast.warning(err.blockingVtPayment
+   ? 'QR baharu belum dijana. Pilih “Semak QR asal”.'
+   : 'QR baharu belum dijana. Selesaikan percubaan asal pada tablet/sesi asal atau rujuk HQ.');
+  return;
+ }
  const msg = err instanceof Error ? err.message : 'Bayaran gagal';
  toast.error(msg.includes('Stok') ? msg : `Bayaran gagal: ${msg}`);
  } finally {
  setLoading(false);
  }
+ }
+
+ function showOriginalQr() {
+  if (!blockingVtPayment || qrPayment || loading || trainingMode || qrConfig?.mode !== 'FIUU_VT_APP') return;
+  const original = blockingVtPayment;
+  const current = usePosStore.getState();
+  if (current.branchId !== original.branchId || current.shift?.id !== original.shiftId
+   || current.cartSessionId !== original.newCartSessionId
+   || currentFiuuVtPaymentFingerprint(original.amountRm) === original.cartFingerprint) {
+   setBlockingVtPayment(null);
+   toast.info('Troli atau syif telah berubah. Semak semula sebelum meneruskan.');
+   return;
+  }
+  const recovery: ActiveQrPayment = {
+   id: original.id, providerOrderId: original.orderId, amountRm: original.amountRm, expiresAt: original.expiresAt,
+   imageUrl: null, environment: original.environment, integration: 'vt_app', paymentMethod: 'QR', cashAmountRm: 0,
+   saleTotalRm: original.amountRm, cartFingerprint: original.cartFingerprint, recoveryOnly: true,
+  };
+  // This path is for the previous order, not the current cart or its
+  // idempotency key. Reuse STATUS/callback handling; do not open SALE.
+  beginFiuuVtCallbackDrain(recovery.id);
+  activeQrPaymentIdRef.current = recovery.id;
+  activeQrPaymentRef.current = recovery;
+  vtSaleWatchdogStartedAtRef.current = 1;
+  setBlockingVtPayment(null);
+  setQrPayment(recovery);
+  setQrStatus(original.status);
+  setVtSaleOpened(true);
+  setQrSecondsRemaining(Math.max(0, Math.ceil((Date.parse(recovery.expiresAt) - Date.now()) / 1000)));
+  setQrPollError('Semakan pesanan asal. Jangan caj semula; troli pelanggan semasa dikekalkan.');
  }
 
  return (
@@ -4309,11 +4349,13 @@ export function PaymentDialog({
  <p className="text-xs font-medium uppercase tracking-wider text-white/80">
   {trainingMode ? 'Simulasi Latihan' : 'Kaunter Tunai'}
  </p>
- <p className="mt-1 text-sm text-white/90">Jumlah perlu bayar</p>
+ <p className="mt-1 text-sm text-white/90">{qrPayment?.recoveryOnly ? 'Semakan QR pesanan asal' : 'Jumlah perlu bayar'}</p>
  <p className="mt-0.5 text-4xl font-bold tabular-nums tracking-tight">
- {formatRM(total)}
+ {formatRM(qrPayment?.recoveryOnly ? qrPayment.amountRm : total)}
  </p>
- {cart.length > 0 && (
+ {qrPayment?.recoveryOnly ? (
+  <p className="mt-2 text-xs text-white/90">Rujukan …{qrPayment.providerOrderId?.slice(-8)} · Troli pelanggan semasa dikekalkan.</p>
+ ) : cart.length > 0 && (
  <p className="mt-2 truncate text-xs text-white/75">
  {cart.slice(0, 2).map((c) => `${c.quantity} x ${c.name}`).join(' - ')}
  {cart.length > 2 ? ` - +${cart.length ?? 2} lagi` : ''}
@@ -4327,7 +4369,9 @@ export function PaymentDialog({
     <div className="flex items-center justify-between gap-3 text-left">
      <div>
        <p className="font-bold text-emerald-950">
-        {qrPayment.integration === 'cloudecr'
+        {qrPayment.recoveryOnly
+         ? 'Semak status rujukan asal sahaja. Jangan minta pelanggan imbas atau bayar semula.'
+         : qrPayment.integration === 'cloudecr'
          ? 'DuitNow QR melalui Fiuu VT+'
          : qrPayment.integration === 'vt_app'
           ? 'DuitNow QR melalui Fiuu VT'
@@ -4471,7 +4515,7 @@ export function PaymentDialog({
         : qrStatus === 'EXPIRED'
         ? 'Fiuu mengesahkan QR telah tamat. Troli dikekalkan; cuba bayaran baharu. Jika pelanggan menunjukkan bukti debit, jangan cuba semula dan hubungi HQ.'
         : qrDisplayExpired
-        ? 'Tekan “Semak status & lepaskan kaunter”. Selepas Fiuu mengesahkan tamat, troli kekal dan staf boleh terus cuba bayaran baharu.'
+        ? 'Tekan “Semak status akhir”. Tamat tempoh paparan bukan pengesahan pembatalan. Jangan caj semula jika pelanggan menunjukkan bukti debit.'
         : 'Jana kod baharu. Jangan serahkan resit atau stok sebelum status Dibayar.'}
       </p>
      </div>
@@ -4730,7 +4774,15 @@ export function PaymentDialog({
      </div>
       {qrConfig.mode === 'FIUU_VT_APP' ? (
        <div className="w-full">
-        {fiuuVtNativeCleanupPending ? (
+        {blockingVtPayment ? (
+         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-left" role="status">
+          <p className="font-semibold">QR baharu belum dijana</p>
+          <p className="text-sm">Semak QR asal {formatRM(blockingVtPayment.amountRm)} (…{blockingVtPayment.orderId.slice(-8)}). Troli semasa dikekalkan.</p>
+          <Button type="button" size="sm" variant="outline" disabled={loading} onClick={showOriginalQr}>
+           Semak QR asal
+          </Button>
+         </div>
+        ) : fiuuVtNativeCleanupPending ? (
          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-5 text-amber-950" role="status" aria-live="polite">
           <LoaderCircle className={cn('mx-auto h-8 w-8', vtCleanupRunning && 'animate-spin')} aria-hidden="true" />
           <p className="mt-3 text-sm font-bold">Semakan transaksi terdahulu diperlukan</p>
@@ -5008,7 +5060,7 @@ export function PaymentDialog({
           : qrPayment.integration === 'cloudecr'
           ? 'Menunggu Fiuu VT+'
           : qrPayment.integration === 'vt_app'
-          ? 'Menunggu bayaran pelanggan'
+          ? qrPayment.recoveryOnly ? 'Menyemak pesanan asal' : 'Menunggu bayaran pelanggan'
           : 'Menunggu bayaran Fiuu'}
         </div>
         {qrStatus === 'PENDING'
