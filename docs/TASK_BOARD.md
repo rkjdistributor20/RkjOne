@@ -210,6 +210,10 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## Backlog
 
+- AM stock pickup: reconcile legacy aggregate-only bread balances against
+  physical quantities and original production dates before enabling their
+  transfer. Never create a second receipt or infer a batch date.
+
 - Confirm owner SOP for booking users/lifecycle before reopening booking UI beyond Admin/OM.
 - Add API tests for branch-scope and RLS edge cases.
 - Regenerate Supabase TypeScript types after new tables are stable.

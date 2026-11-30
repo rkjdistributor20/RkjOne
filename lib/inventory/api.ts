@@ -12,8 +12,8 @@ import type {
  StockMovementRow,
  StockTransferRow,
  TransferCreateInput,
- TransferKioskOption,
 } from './types';
+import type { KioskTransferOptions } from './kiosk-transfer-options';
 import { fetchJson } from '@/lib/client/fetch-json';
 import { withStockOperationId } from './stock-operation-retry';
 
@@ -85,8 +85,11 @@ export async function fetchTransfers(locationId?: string) {
 }
 
 export async function fetchTransferKioskOptions() {
- return fetchJson<{ origins: TransferKioskOption[]; destinations: TransferKioskOption[] }>(
-  '/api/inventory/transfers?options=kiosk');
+ const options = await fetchJson<KioskTransferOptions>('/api/inventory/transfers?options=kiosk');
+ if (!Array.isArray(options?.origins) || !Array.isArray(options?.destinations)) {
+  throw new Error('Senarai cawangan pindahan tidak dapat disahkan.');
+ }
+ return options;
 }
 
 export async function receiveStock(

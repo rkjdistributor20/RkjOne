@@ -15,6 +15,7 @@ import {
  fetchStockItems,
  fetchBalances,
  fetchTransfers,
+ fetchTransferKioskOptions,
  receiveStock,
  createTransfer,
  dispatchTransfer,
@@ -55,6 +56,7 @@ import { StockLineForm } from '@/components/inventory/stock-line-form';
 import { TransferPanel } from '@/components/inventory/transfer-panel';
 import { AreaManagerInventoryShell } from '@/components/inventory/area-manager-inventory-shell';
 import { AmCountReviewPanel } from '@/components/inventory/am-count-review-panel';
+import { countIncomingTransfers } from '@/lib/inventory/kiosk-transfer-options';
 import {
  ModuleLayout,
  ModuleHeader,
@@ -93,7 +95,7 @@ export function AreaManagerInventoryDashboard({
  serverProfile.branch_id ?? '');
  const [stockItems, setStockItems] = useState<StockItemOption[]>([]);
  const [balances, setBalances] = useState<InventoryBalanceRow[]>([]);
- const [transfers, setTransfers] = useState<StockTransferRow[]>([]);
+ const [transfers, setTransfers] = useState<StockTransferRow[] | null>(null);
  const [loading, setLoading] = useState(true);
  const [loadedLocationId, setLoadedLocationId] = useState('');
  const [reloadKey, setReloadKey] = useState(0);
@@ -149,7 +151,7 @@ export function AreaManagerInventoryDashboard({
  ]);
  if (dataRequest.current !== requestId) return;
  setBalances(bal.balances);
- setTransfers(trf?.transfers ?? []);
+ setTransfers(trf?.transfers ?? null);
  if (!trf) toast.error('Senarai pindahan gagal dimuatkan');
  setLoadedLocationId(detailLocationId);
  } catch (err) {
@@ -197,7 +199,7 @@ export function AreaManagerInventoryDashboard({
  const isKioskView = selectedLocation?.location_type === 'BRANCH_KIOSK';
  const lowCount = balances.filter((b) => b.status === 'LOW').length;
  const criticalCount = balances.filter((b) => b.status === 'CRITICAL').length;
- const pendingInbound = transfers.filter((t) => t.status === 'IN_TRANSIT').length;
+ const pendingInbound = countIncomingTransfers(transfers ?? [], selectedLocationId);
 
  function formatLocationLabel(loc: InventoryLocation) {
  if (loc.branch?.branch_name) {
@@ -286,7 +288,7 @@ export function AreaManagerInventoryDashboard({
  </p>)}
  {isKioskView && pendingInbound > 0 && (
  <p className="rounded-md border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-950">
- {pendingInbound} pindahan HQ dalam perjalanan - pergi tab{' '}
+ {pendingInbound} pindahan masuk dalam perjalanan — buka tab{' '}
  <button
  type="button"
  className="underline"
@@ -294,7 +296,7 @@ export function AreaManagerInventoryDashboard({
  >
  Pindah
  </button>{' '}
- ke Terima di Kiosk
+ untuk semak dokumen penerimaan.
  </p>)}
  </CardContent>
  </Card>
@@ -354,18 +356,27 @@ export function AreaManagerInventoryDashboard({
  {activeTab === 'movements' && <AmMovementHistory locationId={selectedLocationId} />}
 
  {activeTab === 'receive' && isKioskView && (
- <StockLineForm
- mode="receive"
- stockItems={stockItems}
- manualReceipt
- requireRotiProductionDate
- onSubmit={handleReceive}
- />)}
+ <div className="space-y-4">
+  <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+   <p className="text-sm">Stok sudah ada dokumen pindahan atau penghantaran? Terima pada dokumen asal, bukan sebagai stok masuk baharu.</p>
+   <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('transfer')}>
+    Lihat dokumen pindahan
+   </Button>
+  </div>
+  <StockLineForm
+   mode="receive"
+   stockItems={stockItems}
+   manualReceipt
+   requireRotiProductionDate
+   onSubmit={handleReceive}
+  />
+ </div>)}
 
  {activeTab === 'transfer' && stockAccess?.canTransfer && (
  <TransferPanel
  locations={kioskLocations}
  kioskOnly
+ loadKioskTransferOptions={fetchTransferKioskOptions}
  stockItems={stockItems}
  transfers={transfers}
  currentLocationId={selectedLocationId}

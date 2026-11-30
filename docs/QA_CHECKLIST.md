@@ -31,6 +31,15 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   the other end to accept a reversal, verify a missing capture cannot approve,
   reject staff schedule overlap across midnight, and apply the same branch
   scope to closure/discrepancy report exports.
+- In Inventori Kawasan → Detail Lokasi → Pindah, select one kiosk. The source
+  stays fixed and the existing kiosk-transfer directory supplies valid
+  destinations, excluding the source branch. Check empty and failed
+  destination responses separately. Cross-area receipt remains a destination
+  action, not an additional source or stock-access grant.
+- Stok masuk manual must stay separate from receipt on a transfer document.
+  Outgoing transfers do not count as incoming. In the pickup planner, legacy
+  aggregate bread with no batch remains blocked and points to physical
+  production-date reconciliation, not a second manual receipt.
 
 ## POS closure with detached VT review
 

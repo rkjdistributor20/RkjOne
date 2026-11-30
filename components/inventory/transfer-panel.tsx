@@ -5,6 +5,7 @@ import type {
  InventoryLocation,
  LineItemInput,
  StockItemOption,
+ TransferKioskOption,
  StockTransferRow,
  TransferCreateInput,
 } from '@/lib/inventory/types';
@@ -25,15 +26,22 @@ import { boundSelectValue, displayLabel } from '@/lib/ui/select-utils';
 import { StockLineForm } from '@/components/inventory/stock-line-form';
 import { TransferCancelButton } from '@/components/inventory/transfer-cancel-button';
 import { TransferReceiptActions } from '@/components/inventory/transfer-receipt-actions';
+import { kioskDestinationsForSource, type KioskTransferOptions } from '@/lib/inventory/kiosk-transfer-options';
+
+type KioskScopeState =
+ | { status: 'loading' | 'error'; sourceId: string }
+ | { status: 'ready'; sourceId: string; options: KioskTransferOptions };
 
 interface TransferPanelProps {
  locations: InventoryLocation[];
  stockItems: StockItemOption[];
- transfers: StockTransferRow[];
+ transfers: StockTransferRow[] | null;
  currentLocationId: string;
  orderInPacks?: boolean;
  /** AM / kiosk - hanya pindahan antara cawangan, tiada pemandu/kenderaan HQ */
  kioskOnly?: boolean;
+ /** Location-detail workflow: pin the source and use the existing server directory. */
+ loadKioskTransferOptions?: () => Promise<KioskTransferOptions>;
  onCreate: (payload: TransferCreateInput, requestId: string) => Promise<boolean>;
  onDispatch: (id: string) => Promise<void>;
  onComplete: (id: string) => Promise<void>;
@@ -57,6 +65,7 @@ export function TransferPanel({
  currentLocationId,
  orderInPacks = false,
  kioskOnly = false,
+ loadKioskTransferOptions,
  onCreate,
  onDispatch,
  onComplete,
@@ -65,7 +74,8 @@ export function TransferPanel({
  loadVehicles,
  canSetRotiProductionDate = false,
 }: TransferPanelProps) {
- const [fromId, setFromId] = useState(currentLocationId);
+ const [fromSelection, setFromId] = useState(currentLocationId);
+ const fromId = loadKioskTransferOptions ? currentLocationId : fromSelection;
  const [toId, setToId] = useState('');
  const [driverId, setDriverId] = useState('');
  const [vehicleId, setVehicleId] = useState('');
@@ -76,10 +86,15 @@ export function TransferPanel({
  const attempt = useRef<{ payload: TransferCreateInput; requestId: string } | null>(null);
  const posting = useRef(false);
  const [createState, setCreateState] = useState<'idle' | 'posting' | 'retry'>('idle');
+ const [kioskScope, setKioskScope] = useState<KioskScopeState | null>(null);
+ const [kioskScopeRetry, setKioskScopeRetry] = useState(0);
 
  async function saveTransfer(items?: LineItemInput[]) {
   if (posting.current) return;
   if (!attempt.current && items) {
+   if (loadKioskTransferOptions && !toLocation) {
+    throw new Error('Pilih destinasi kiosk yang dibenarkan sebelum hantar pindahan.');
+   }
    attempt.current = {
     requestId: crypto.randomUUID(),
     payload: { from_location_id: fromId, to_location_id: toId, items,
@@ -106,32 +121,51 @@ export function TransferPanel({
  }, [currentLocationId]);
 
  useEffect(() => {
+ if (kioskOnly) return;
  loadDrivers().then(({ drivers: d }) => setDrivers(d)).catch(() => {});
  loadVehicles().then(({ vehicles: v }) => setVehicles(v)).catch(() => {});
- }, [loadDrivers, loadVehicles]);
+ }, [kioskOnly, loadDrivers, loadVehicles]);
 
- const otherLocations = locations.filter((l) => l.id !== fromId);
+ useEffect(() => {
+  if (!loadKioskTransferOptions || !currentLocationId) return;
+  let current = true;
+  const sourceId = currentLocationId;
+  setKioskScope({ status: 'loading', sourceId });
+  void loadKioskTransferOptions().then(
+   (options) => { if (current) setKioskScope({ status: 'ready', sourceId, options }); },
+   () => { if (current) setKioskScope({ status: 'error', sourceId }); },
+  );
+  return () => { current = false; };
+ }, [loadKioskTransferOptions, currentLocationId, kioskScopeRetry]);
+
+ const fromLocation = locations.find((l) => l.id === fromId);
+ const currentKioskScope = kioskScope?.sourceId === fromId ? kioskScope : null;
+ const otherLocations = useMemo(() => {
+  if (!loadKioskTransferOptions) return locations.filter((l) => l.id !== fromId);
+  return fromLocation && currentKioskScope?.status === 'ready'
+   ? kioskDestinationsForSource(fromLocation, currentKioskScope.options)
+   : [];
+ }, [loadKioskTransferOptions, locations, fromId, fromLocation, currentKioskScope]);
 
  useEffect(() => {
  if (toId && !otherLocations.some((l) => l.id === toId)) {
  setToId('');
  }
- }, [fromId, toId, otherLocations]);
- const toLocation = locations.find((l) => l.id === toId);
- const fromLocation = locations.find((l) => l.id === fromId);
+ }, [toId, otherLocations]);
+ const toLocation = otherLocations.find((l) => l.id === toId);
  const orderToKiosk = toLocation?.location_type === 'BRANCH_KIOSK';
  const requireRotiProductionDate = orderToKiosk && (canSetRotiProductionDate || fromLocation?.location_type === 'BRANCH_KIOSK');
  const usePacks = orderInPacks || fromLocation?.location_type === 'HQ_WAREHOUSE';
 
  const sortedTransfers = useMemo(
  () =>
- [...transfers].sort(
+ [...(transfers ?? [])].sort(
  (a, b) =>
  (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99) ||
  new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
  [transfers]);
 
- function locationLabel(loc: InventoryLocation) {
+ function locationLabel(loc: TransferKioskOption) {
  if (loc.branch?.branch_code) {
  return `${loc.branch.branch_code} - ${loc.branch.branch_name}`;
  }
@@ -152,12 +186,14 @@ export function TransferPanel({
  <div>
  <h3 className="font-semibold">Order / Pindahan Baharu</h3>
  <p className="mt-1 text-xs text-muted-foreground">
- HQ: order dalam bag/tong - kiosk: terima melalui butang Terima di Kiosk
+ {loadKioskTransferOptions
+  ? 'Pilih kiosk destinasi. Penerimaan direkod pada dokumen pindahan oleh pihak destinasi yang dibenarkan.'
+  : 'HQ: order dalam bag/tong - kiosk: terima melalui butang Terima di Kiosk'}
  </p>
  </div>
  <div className="space-y-2">
  <Label>Dari</Label>
- {locations.length <= 1 && fromLocation ? (
+ {(loadKioskTransferOptions || locations.length <= 1) && fromLocation ? (
  <div className="flex min-h-9 w-full max-w-md items-center rounded-md border bg-muted/30 px-3 text-sm">
  <span className="font-medium">{locationLabel(fromLocation)}</span>
  </div>) : (
@@ -175,7 +211,8 @@ export function TransferPanel({
  </div>
  <div className="space-y-2">
  <Label>{kioskOnly ? 'Ke cawangan' : 'Ke (cawangan / kenderaan)'}</Label>
- <Select value={toSelectValue ?? ''} onValueChange={(v) => v && setToId(v)}>
+ <Select value={toSelectValue ?? ''} onValueChange={(v) => v && setToId(v)}
+  disabled={Boolean(loadKioskTransferOptions && !otherLocations.length)}>
  <SelectTrigger>
  <SelectValue placeholder="Pilih destinasi">
  {toLocation ? locationLabel(toLocation) : undefined}
@@ -186,6 +223,15 @@ export function TransferPanel({
  <SelectItem key={l.id} value={l.id}>{locationLabel(l)}</SelectItem>))}
  </SelectContent>
  </Select>
+ {loadKioskTransferOptions && currentKioskScope?.status === 'error' && (
+  <div role="alert" className="text-sm text-destructive">
+   Senarai destinasi tidak dapat dimuatkan.{' '}
+   <button type="button" className="underline" onClick={() => setKioskScopeRetry((n) => n + 1)}>Cuba semula</button>
+  </div>)}
+ {loadKioskTransferOptions && (!currentKioskScope || currentKioskScope.status === 'loading') && (
+  <p role="status" className="text-xs text-muted-foreground">Memuatkan destinasi yang dibenarkan…</p>)}
+ {loadKioskTransferOptions && currentKioskScope?.status === 'ready' && !otherLocations.length && (
+  <p className="text-xs text-muted-foreground">Tiada destinasi dibenarkan untuk kiosk asal ini.</p>)}
  </div>
  {!kioskOnly && (
  <div className="grid grid-cols-2 gap-2">
@@ -234,7 +280,7 @@ export function TransferPanel({
  }}>Tutup percubaan</Button>
  </div>
  ) : !showForm ? (
- <Button onClick={() => setShowForm(true)} disabled={!toId}>
+ <Button onClick={() => setShowForm(true)} disabled={!toLocation}>
  Tambah Item Stok
  </Button>) : (
  <StockLineForm
@@ -248,7 +294,10 @@ export function TransferPanel({
 
  <div className="space-y-3">
  <h3 className="font-semibold">Senarai Pindahan</h3>
- {sortedTransfers.length === 0 ? (
+ {transfers === null ? (
+ <button type="button" className="text-sm text-destructive underline" onClick={onCancelled}>
+ Senarai pindahan gagal dimuatkan — cuba semula
+ </button>) : sortedTransfers.length === 0 ? (
  <p className="text-sm text-muted-foreground">Tiada pindahan lagi</p>) : (
  sortedTransfers.map((t) => (
  <div

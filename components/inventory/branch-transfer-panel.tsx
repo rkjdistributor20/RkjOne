@@ -504,12 +504,16 @@ function StockGrid({
  item_code: line.item_code,
  })}
  </p>
+ {line.balance > 0 && (
+ <p className="mt-1 text-xs font-medium text-amber-900">
+ Baki ini belum boleh dipindah. Sahkan kuantiti fizikal dan tarikh pengeluaran pada label atau dokumen asal dengan HQ. Jangan rekod baki yang sama sekali lagi sebagai stok masuk.
+ </p>)}
  </td>
  </tr>);
  }
  return batches.map((batch, batchIdx) => (
  <tr
- key={`${line.item_code}-${batch.production_date}`}
+ key={batch.batch_id}
  className={cn(
  'border-b last:border-0',
  batch.expired && 'bg-red-50/50 opacity-60',

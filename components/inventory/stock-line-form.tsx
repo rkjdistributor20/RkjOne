@@ -530,7 +530,7 @@ export function StockLineForm({
  {loading
  ? 'Menghantar...'
  : mode === 'receive'
- ? 'Hantar Order Stok'
+ ? manualReceipt ? 'Rekod Stok Masuk' : 'Hantar Order Stok'
  : mode === 'count'
  ? 'Hantar Audit'
  : rejectMode
