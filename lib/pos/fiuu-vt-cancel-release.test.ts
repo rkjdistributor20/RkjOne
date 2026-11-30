@@ -75,7 +75,12 @@ describe('Fiuu VT cancellation request cashier release contract', () => {
  it('removes only released Fiuu VT rows from active cashier/device uniqueness gates', () => {
   expect(migration.match(/provider <> 'fiuu_vt' OR fiuu_vt_cashier_released_at IS NULL/g))
    .toHaveLength(2);
-  expect(createRoute.match(/\.is\('fiuu_vt_cashier_released_at', null\)/g))
+  const postStart = createRoute.indexOf('export async function POST(');
+  const lookupStart = createRoute.indexOf('export async function GET(');
+  expect(lookupStart).toBeGreaterThan(0);
+  expect(postStart).toBeGreaterThan(lookupStart);
+  expect(createRoute.slice(lookupStart, postStart)).toContain(".is('fiuu_vt_cashier_released_at', null)");
+  expect(createRoute.slice(postStart).match(/\.is\('fiuu_vt_cashier_released_at', null\)/g))
    .toHaveLength(3);
   expect(createRoute).toContain("mode: 'FIUU_ATTEMPT_CASHIER_RELEASED'");
   expect(attemptRoute).toContain("mode: 'FIUU_ATTEMPT_CASHIER_RELEASED'");

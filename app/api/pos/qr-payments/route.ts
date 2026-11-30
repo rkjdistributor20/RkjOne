@@ -8,6 +8,7 @@ import {
  assertActivePosShiftMember,
  assertAreaManagerScheduledForPos,
  assertCanAccessPosBranch,
+ getOpenPosBranchShiftId,
  posAccessErrorStatus,
 } from '@/lib/pos/access';
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
@@ -79,25 +80,30 @@ type FiuuPaymentTransport = {
 };
 
 type RecoveryDevice = { id: string; deviceCode: string; enrollmentGeneration: number; branchCode: string | null };
+const existingSelect = 'id, amount_rm, branch_id, shift_id, created_by, provider, status, sale_payload, gateway_ref, checkout_url, expires_at, provider_order_id, fiuu_vt_cashier_released_at';
+const QR_SCOPE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function blockingVtPayment(
- payment: ExistingPayment, intent: PosPaymentIntentIdentity, transport: FiuuPaymentTransport, device?: RecoveryDevice,
+ payment: ExistingPayment,
+ scope: Pick<PosPaymentIntentIdentity, 'branchId' | 'shiftId' | 'createdBy'>,
+ nextCartSessionId: unknown,
+ transport: FiuuPaymentTransport,
+ device?: RecoveryDevice,
 ) {
  if (!device?.branchCode || transport.integration !== 'vt_app' || payment.provider !== 'fiuu_vt'
-  || payment.branch_id !== intent.branchId || payment.shift_id !== intent.shiftId
-  || payment.created_by !== intent.createdBy || payment.fiuu_vt_cashier_released_at
+  || payment.branch_id !== scope.branchId || payment.shift_id !== scope.shiftId
+  || payment.created_by !== scope.createdBy || payment.fiuu_vt_cashier_released_at
   || (payment.status !== 'PENDING' && payment.status !== 'REPORTED')
   || !payment.provider_order_id || payment.provider_order_id !== buildFiuuVtOrderId(payment.id)
   || !payment.expires_at || !Number.isFinite(Date.parse(payment.expires_at))) return null;
  const old = payment.sale_payload;
- const next = intent.salePayload;
- if (!old || typeof old !== 'object' || Array.isArray(old) || !next || typeof next !== 'object' || Array.isArray(next)
+ if (!old || typeof old !== 'object' || Array.isArray(old)
   || old.fiuu_device_id !== device.id || old.fiuu_device_code !== device.deviceCode
   || Number(old.fiuu_enrollment_generation) !== device.enrollmentGeneration
   || old.fiuu_branch_code !== device.branchCode
   || old.branchId !== payment.branch_id || old.shiftId !== payment.shift_id
   || typeof old.cart_session_id !== 'string' || !old.cart_session_id
-  || typeof next.cart_session_id !== 'string' || !next.cart_session_id || old.cart_session_id === next.cart_session_id
+  || typeof nextCartSessionId !== 'string' || !nextCartSessionId || old.cart_session_id === nextCartSessionId
   || old.payment_method !== 'QR' || old.cash_amount !== 0
   || typeof old.qr_amount !== 'number' || old.qr_amount <= 0
   || old.qr_amount !== Number(payment.amount_rm)) return null;
@@ -106,7 +112,7 @@ function blockingVtPayment(
  return {
   id: payment.id, status: payment.status, amountRm: old.qr_amount, expiresAt: payment.expires_at,
   orderId: payment.provider_order_id, cartFingerprint: fingerprint,
-  branchId: payment.branch_id, shiftId: payment.shift_id, newCartSessionId: next.cart_session_id,
+  branchId: payment.branch_id, shiftId: payment.shift_id, newCartSessionId: nextCartSessionId,
   environment: transport.environment,
  };
 }
@@ -166,8 +172,11 @@ function existingPaymentResponse(
   salePayload: payment.sale_payload,
  }, expected);
  if (!matches) {
+  const next = expected.salePayload;
   const recovery = conflictMode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
-   ? blockingVtPayment(payment, expected, transport, device) : null;
+   ? blockingVtPayment(payment, expected,
+    next && typeof next === 'object' && !Array.isArray(next) ? next.cart_session_id : null,
+    transport, device) : null;
   return NextResponse.json(
    {
     error: conflictMode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
@@ -266,6 +275,68 @@ function existingPaymentResponse(
    reused: true,
   },
  });
+}
+
+// Locate the exact previous attempt independently of POST checkout. Finding
+// a blocker is a database read, not a payment result or a release.
+export async function GET(request: Request) {
+ const limited = enforceRateLimit(request, { key: 'pos-qr-original-lookup', limit: 30, windowMs: 60_000 });
+ if (limited) return limited;
+ const profile = await getCurrentProfile();
+ if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+ const params = new URL(request.url).searchParams;
+ const branchId = params.get('branch_id') ?? '';
+ const shiftId = params.get('shift_id') ?? '';
+ const cartSessionId = params.get('cart_session_id') ?? '';
+ if (!QR_SCOPE_ID.test(branchId) || !QR_SCOPE_ID.test(shiftId)
+  || cartSessionId.length < 1 || cartSessionId.length > 128) {
+  return NextResponse.json({ error: 'Identiti cawangan, syif atau troli tidak sah.' }, { status: 400 });
+ }
+ const supabase = await createClient();
+ let device;
+ try {
+  await assertCanAccessPosBranch(supabase, profile, branchId);
+  await assertAreaManagerScheduledForPos(supabase, profile, branchId);
+  device = await assertOfficialPosDevice(profile, branchId, { recordSeen: false });
+  if (await getOpenPosBranchShiftId(supabase, profile, branchId) !== shiftId) {
+   return NextResponse.json({ error: 'Syif POS telah berubah.' }, { status: 409 });
+  }
+  await assertActivePosShiftMember(supabase, profile, shiftId, branchId);
+ } catch (error) {
+  return NextResponse.json({ error: errorMessage(error) }, { status: posAccessErrorStatus(error) });
+ }
+ let environment: FiuuPaymentTransport['environment'];
+ try {
+  if (getPosQrPaymentMode() !== 'fiuu_vt' || !device.branchCode || !isFiuuVtEnabledForBranch(device.branchCode)) {
+   return NextResponse.json({ error: 'Semakan Fiuu VT tidak tersedia pada cawangan ini.' }, { status: 409 });
+  }
+  environment = getFiuuEnvironment();
+ } catch {
+  return NextResponse.json({ error: 'Semakan belum tersedia. Rujuk HQ.' }, { status: 503 });
+ }
+ const { data: active, error } = await createAdminClient()
+  .from('pos_online_payments')
+  .select(existingSelect)
+  .eq('organization_id', profile.organization_id)
+  .eq('branch_id', branchId)
+  .eq('shift_id', shiftId)
+  .eq('provider', 'fiuu_vt')
+  .in('status', ['PENDING', 'REPORTED'])
+  .is('fiuu_vt_cashier_released_at', null)
+  .contains('sale_payload', {
+   fiuu_device_id: device.id,
+   fiuu_device_code: device.deviceCode,
+   fiuu_enrollment_generation: device.enrollmentGeneration,
+  })
+  .maybeSingle();
+ if (error) return NextResponse.json({ error: 'Percubaan QR aktif tidak dapat disemak. Rujuk HQ.' }, { status: 503 });
+ return NextResponse.json({
+  blocked: Boolean(active),
+  blocking_vt_payment: active ? blockingVtPayment(
+   active, { branchId, shiftId, createdBy: profile.id }, cartSessionId,
+   { provider: 'fiuu_vt', integration: 'vt_app', environment }, device,
+  ) : null,
+ }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function POST(request: Request) {
@@ -546,8 +617,6 @@ export async function POST(request: Request) {
   amountRm: qrAmount,
   salePayload,
  };
- const existingSelect = 'id, amount_rm, branch_id, shift_id, created_by, provider, status, sale_payload, gateway_ref, checkout_url, expires_at, provider_order_id, fiuu_vt_cashier_released_at';
-
  // cloudECR has a server-to-server reconciliation path, so an unresolved row
  // may be released after the bounded grace. Legacy Fiuu VT is different: a
  // late STATUS=00 can still arrive from the terminal after the display timer

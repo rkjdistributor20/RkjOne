@@ -50,6 +50,13 @@ export type BlockingFiuuVtPayment = {
  environment: 'sandbox' | 'production';
 };
 
+export async function findOriginalFiuuVtPayment(branchId: string, shiftId: string, cartSessionId: string) {
+ const params = new URLSearchParams({ branch_id: branchId, shift_id: shiftId, cart_session_id: cartSessionId });
+ const data = await fetchJson<{ blocked: boolean }>(`/api/pos/qr-payments?${params}`, { cache: 'no-store' });
+ if (typeof data.blocked !== 'boolean') throw new Error('Keputusan semakan QR asal tidak sah.');
+ return { blocked: data.blocked, payment: parseBlockingFiuuVtPayment(data) };
+}
+
 function parseBlockingFiuuVtPayment(data: unknown): BlockingFiuuVtPayment | null {
  if (!data || typeof data !== 'object' || !('blocking_vt_payment' in data)) return null;
  const raw = data.blocking_vt_payment;

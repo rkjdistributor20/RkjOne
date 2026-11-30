@@ -14,6 +14,7 @@ import {
  confirmFiuuVtPayment,
  fetchPosQrConfig,
  fetchPosQrPayment,
+ findOriginalFiuuVtPayment,
  markFiuuVtAttemptLaunched,
  parkFiuuVtProviderErrorPayment,
  PosQrPaymentError,
@@ -695,6 +696,8 @@ export function PaymentDialog({
  const statusCheckInFlightRef = useRef<Promise<void> | null>(null);
 	const [qrPollError, setQrPollError] = useState<string | null>(null);
  const [blockingVtPayment, setBlockingVtPayment] = useState<PosQrPaymentError['blockingVtPayment']>(null);
+ const [originalQrLookupNotice, setOriginalQrLookupNotice] = useState<string | null>(null);
+ const [findingOriginalQr, setFindingOriginalQr] = useState(false);
  const [originalQrReviewNotice, setOriginalQrReviewNotice] = useState<string | null>(null);
 	const [checkingQrStatus, setCheckingQrStatus] = useState(false);
 	const [qrImageError, setQrImageError] = useState(false);
@@ -1059,6 +1062,11 @@ export function PaymentDialog({
   ? 'Terminal Fiuu VT sedang membersihkan transaksi terdahulu. Troli pelanggan ini dikekalkan; tunggu beberapa saat.'
   : paymentErrorWithoutNativeCleanup;
  const canPay = !paymentError && total > 0;
+ const canFindOriginalQr = open && !trainingMode && method !== 'CASH'
+  && qrConfig?.mode === 'FIUU_VT_APP' && !vtManualFallback && Boolean(shift?.id && cartSessionId);
+ const currentQrBlocker = canFindOriginalQr && blockingVtPayment
+  && blockingVtPayment.branchId === branchId && blockingVtPayment.shiftId === shift?.id
+  && blockingVtPayment.newCartSessionId === cartSessionId ? blockingVtPayment : null;
  const qrDisplayExpired = Boolean(qrPayment && qrStatus === 'PENDING' && qrSecondsRemaining <= 0);
 
  const resetPaymentForm = useCallback(() => {
@@ -1070,6 +1078,7 @@ export function PaymentDialog({
  setQrSecondsRemaining(0);
 	setQrPollError(null);
  setBlockingVtPayment(null);
+ setOriginalQrLookupNotice(null);
  setOriginalQrReviewNotice(null);
 	setCheckingQrStatus(false);
 	setQrImageError(false);
@@ -2217,6 +2226,7 @@ export function PaymentDialog({
   setVtSaleOpened(false);
   setVtStatusRetryPending(false);
   setVtParkAvailable(false);
+  if (qrStatus !== 'PENDING') setBlockingVtPayment(null);
   setOriginalQrReviewNotice(null);
   setQrPollError(null);
  }, [checkingQrStatus, loading, qrPayment, qrStatus, vtCallbackDrainInProgress]);
@@ -4024,6 +4034,8 @@ export function PaymentDialog({
  }
 
  async function handlePay() {
+  if (currentQrBlocker || findingOriginalQr) return;
+  setOriginalQrLookupNotice(null);
   const currentShift = shift;
   if (!currentShift && !trainingMode) {
    toast.error('Buka syif POS dahulu.');
@@ -4374,6 +4386,7 @@ export function PaymentDialog({
  } catch (err) {
  if (err instanceof PosQrPaymentError && err.mode === 'FIUU_ACTIVE_ATTEMPT_EXISTS') {
   setBlockingVtPayment(err.blockingVtPayment);
+  if (!err.blockingVtPayment) setOriginalQrLookupNotice('QR baharu belum dijana. Semak pada tablet dan sesi asal atau hubungi HQ.');
   toast.warning(err.blockingVtPayment
    ? 'QR baharu belum dijana. Pilih “Semak QR asal”.'
    : 'QR baharu belum dijana. Selesaikan percubaan asal pada tablet/sesi asal atau rujuk HQ.');
@@ -4386,9 +4399,8 @@ export function PaymentDialog({
  }
  }
 
- function showOriginalQr() {
-  if (!blockingVtPayment || qrPayment || loading || trainingMode || qrConfig?.mode !== 'FIUU_VT_APP') return;
-  const original = blockingVtPayment;
+ function showOriginalQr(original: NonNullable<PosQrPaymentError['blockingVtPayment']>) {
+  if (!dialogOpenRef.current || activeQrPaymentRef.current || !canFindOriginalQr) return;
   const current = usePosStore.getState();
   if (current.branchId !== original.branchId || current.shift?.id !== original.shiftId
    || current.cartSessionId !== original.newCartSessionId
@@ -4408,13 +4420,41 @@ export function PaymentDialog({
   activeQrPaymentIdRef.current = recovery.id;
   activeQrPaymentRef.current = recovery;
   vtSaleWatchdogStartedAtRef.current = 1;
-  setBlockingVtPayment(null);
+  setBlockingVtPayment(original);
+  setOriginalQrLookupNotice(null);
   setOriginalQrReviewNotice(null);
   setQrPayment(recovery);
   setQrStatus(original.status);
   setVtSaleOpened(true);
   setQrSecondsRemaining(Math.max(0, Math.ceil((Date.parse(recovery.expiresAt) - Date.now()) / 1000)));
   setQrPollError('Semakan pesanan asal. Jangan caj semula; troli pelanggan semasa dikekalkan.');
+ }
+
+ async function handleOriginalQrLookup() {
+  if (loading || findingOriginalQr || vtCleanupRunning || !canFindOriginalQr || !shift || !cartSessionId) return;
+  if (currentQrBlocker) {
+   showOriginalQr(currentQrBlocker);
+   return;
+  }
+  setFindingOriginalQr(true);
+  setOriginalQrLookupNotice(null);
+  try {
+   const { blocked, payment } = await findOriginalFiuuVtPayment(branchId, shift.id, cartSessionId);
+   const current = usePosStore.getState();
+   if (!dialogOpenRef.current || current.branchId !== branchId
+    || current.shift?.id !== shift.id || current.cartSessionId !== cartSessionId) return;
+   if (payment) {
+    showOriginalQr(payment);
+   } else {
+    setOriginalQrLookupNotice(blocked
+     ? 'Ada QR aktif yang tidak boleh disemak dari troli atau sesi ini. Gunakan sesi asal atau rujuk HQ; jangan caj semula.'
+     : 'Tiada percubaan Fiuu VT aktif untuk syif ini pada tablet ini. Tiada QR dijana dalam semakan ini.');
+   }
+  } catch (error) {
+   setOriginalQrLookupNotice(error instanceof Error ? error.message : 'QR asal belum dapat disemak. Rujuk HQ.');
+  } finally {
+   setFindingOriginalQr(false);
+  }
  }
 
  return (
@@ -4437,7 +4477,7 @@ export function PaymentDialog({
  </p>)}
  </div>
 
- <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+ <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
   {qrPayment ? (
   <div className="space-y-4" aria-live="polite">
    <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-4 text-center">
@@ -4856,14 +4896,8 @@ export function PaymentDialog({
      </div>
       {qrConfig.mode === 'FIUU_VT_APP' ? (
        <div className="w-full">
-        {blockingVtPayment ? (
-         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-left" role="status">
-          <p className="font-semibold">QR baharu belum dijana</p>
-          <p className="text-sm">Semak QR asal {formatRM(blockingVtPayment.amountRm)} (…{blockingVtPayment.orderId.slice(-8)}). Troli semasa dikekalkan.</p>
-          <Button type="button" size="sm" variant="outline" disabled={loading} onClick={showOriginalQr}>
-           Semak QR asal
-          </Button>
-         </div>
+        {currentQrBlocker ? (
+         <p className="text-xs text-amber-950">Semak transaksi terdahulu sebelum menjana QR pelanggan ini.</p>
         ) : fiuuVtNativeCleanupPending ? (
          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-5 text-amber-950" role="status" aria-live="polite">
           <LoaderCircle className={cn('mx-auto h-8 w-8', vtCleanupRunning && 'animate-spin')} aria-hidden="true" />
@@ -4955,7 +4989,7 @@ export function PaymentDialog({
  {paymentError}
  </div>)}
 
-  {canPay && !loading && (
+  {canPay && !loading && !findingOriginalQr && !currentQrBlocker && (
  <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-700">
  <CheckCircle2 className="h-4 w-4" />
   Bayaran mencukupi - sedia sahkan
@@ -4964,7 +4998,7 @@ export function PaymentDialog({
   )}
   </div>
 
-  <div className="flex gap-2 border-t bg-muted/20 p-4">
+  <div className="flex shrink-0 flex-wrap gap-2 border-t bg-muted/20 p-4">
     {qrPayment ? (
       vtPrelaunchFailure ? (
        <div className="flex w-full flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
@@ -5219,17 +5253,32 @@ export function PaymentDialog({
    )
   ) : (
   <>
+  {currentQrBlocker && (
+   <p className="w-full text-sm font-semibold text-amber-950" role="status">
+    QR baharu belum dijana. QR asal {formatRM(currentQrBlocker.amountRm)} (…{currentQrBlocker.orderId.slice(-8)}).
+   </p>
+  )}
+  {canFindOriginalQr && !currentQrBlocker && originalQrLookupNotice && (
+   <p className="w-full text-sm text-amber-950" role="status">{originalQrLookupNotice}</p>
+  )}
   <Button
  variant="outline"
  className="h-12 flex-1"
  onClick={() => handleDialogOpenChange(false)}
- disabled={loading}
+ disabled={loading || findingOriginalQr}
  >
  Batal
  </Button>
+ {currentQrBlocker ? (
+  <Button type="button" className="h-12 flex-[2] gap-2 bg-amber-500 font-bold text-amber-950"
+   disabled={loading || vtCleanupRunning} onClick={() => void handleOriginalQrLookup()}>
+   <RefreshCw className="h-5 w-5" aria-hidden="true" />
+   Semak QR asal
+  </Button>
+ ) : (
  <Button
  className="h-12 flex-[2] gap-2 rounded-xl bg-amber-500 text-base font-bold hover:bg-amber-600"
- disabled={loading || vtCleanupRunning || (!canPay && !fiuuVtNativeCleanupPending)}
+ disabled={loading || findingOriginalQr || vtCleanupRunning || (!canPay && !fiuuVtNativeCleanupPending)}
  onClick={handlePay}
  >
  {method === 'QR' ? <QrCode className="h-5 w-5" /> : <Banknote className="h-5 w-5" />}
@@ -5245,6 +5294,13 @@ export function PaymentDialog({
    ? 'Buka Fiuu VT & Papar QR'
    : 'Sahkan Bayaran'}
   </Button>
+ )}
+ {canFindOriginalQr && !currentQrBlocker && (
+  <Button type="button" variant="ghost" className="min-h-10 w-full"
+   disabled={loading || findingOriginalQr || vtCleanupRunning} onClick={() => void handleOriginalQrLookup()}>
+   {findingOriginalQr ? 'Mencari QR asal…' : 'Semak QR asal'}
+  </Button>
+ )}
   </>
   )}
   </div>

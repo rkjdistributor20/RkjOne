@@ -228,6 +228,7 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 - Fiuu VT original-order recovery: explicit STATUS after QR display expiry;
   production verification requires the original cashier/official tablet and
   evidence of the next ordinary QR sale. No payment test or status override.
+  The checkout footer offers a read-only original lookup before any sale.
 
 - AM stock pickup: reconcile legacy aggregate-only bread balances against
   physical quantities and original production dates before enabling their

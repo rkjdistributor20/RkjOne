@@ -223,13 +223,30 @@ describe('Fiuu VT cashier flow', () => {
   expect(paymentDialog).toContain('Cuba bayaran QR semula');
   expect(paymentDialog).toContain('Tamat tempoh paparan bukan pengesahan pembatalan');
   expect(paymentDialog).toContain('Fiuu mengesahkan QR telah tamat. Troli dikekalkan');
-  const start = paymentDialog.indexOf('function showOriginalQr()');
+  const start = paymentDialog.indexOf('function showOriginalQr(');
   const end = paymentDialog.indexOf('<Dialog open={open} onOpenChange={handleDialogOpenChange}>', start);
   const recovery = paymentDialog.slice(start, end);
   expect(recovery).toContain('current.cartSessionId !== original.newCartSessionId');
   expect(recovery).toContain('cartFingerprint: original.cartFingerprint');
   expect(recovery).not.toMatch(/launchFiuuVtSale|clearCart\(\)|createPosQrPayment/);
   expect(paymentDialog).toContain('Pelepasan selamat boleh mengambil kira-kira 30 saat');
+ });
+
+ it('offers original QR recovery in the fixed checkout footer before starting a sale', () => {
+  const scroll = paymentDialog.indexOf('overflow-y-auto px-5 py-4');
+  const footer = paymentDialog.indexOf('shrink-0 flex-wrap gap-2 border-t');
+  expect(scroll).toBeGreaterThan(0);
+  expect(footer).toBeGreaterThan(scroll);
+  const actions = paymentDialog.slice(footer);
+  expect(actions).toContain('currentQrBlocker ? (');
+  expect(actions).toContain('canFindOriginalQr && !currentQrBlocker');
+  expect(actions).toContain('handleOriginalQrLookup()');
+  expect(actions).toContain('Semak QR asal');
+  const start = paymentDialog.indexOf('async function handleOriginalQrLookup()');
+  const lookup = paymentDialog.slice(start, paymentDialog.indexOf('<Dialog open={open}', start));
+  expect(lookup).toContain('findOriginalFiuuVtPayment');
+  expect(lookup).toContain('current.cartSessionId !== cartSessionId');
+  expect(lookup).not.toMatch(/createPosQrPayment|launchFiuuVtSale|clearCart\(/);
  });
 
  it('polls the native callback queue after app switching', () => {

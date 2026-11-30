@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
  createClient: vi.fn(),
  enforceRateLimit: vi.fn(),
  getCurrentProfile: vi.fn(),
+ getOpenPosBranchShiftId: vi.fn(),
  getFiuuOpaConfig: vi.fn(),
  getFiuuOpaConfigurationFingerprint: vi.fn(),
  getPosQrPaymentMode: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('@/lib/pos/access', () => ({
  assertActivePosShiftMember: mocks.assertActivePosShiftMember,
  assertAreaManagerScheduledForPos: mocks.assertAreaManagerScheduledForPos,
  assertCanAccessPosBranch: mocks.assertCanAccessPosBranch,
+ getOpenPosBranchShiftId: mocks.getOpenPosBranchShiftId,
  posAccessErrorStatus: mocks.posAccessErrorStatus,
 }));
 vi.mock('@/lib/pos/device-auth', () => ({
@@ -83,8 +85,8 @@ vi.mock('@/lib/pos/fiuu-vt-server', () => ({
  isFiuuVtEnabledForBranch: mocks.isFiuuVtEnabledForBranch,
  isFiuuVtNewSaleEnabledForBranch: mocks.isFiuuVtNewSaleEnabledForBranch,
 }));
-import { POST } from './route';
-import { createPosQrPayment, PosQrPaymentError } from '../../../../lib/pos/api';
+import { GET, POST } from './route';
+import { createPosQrPayment, findOriginalFiuuVtPayment, PosQrPaymentError } from '../../../../lib/pos/api';
 import { shouldKeepPosQrAttemptKey } from '../../../../lib/pos/payment-idempotency';
 vi.mock('@/lib/pos/payment-idempotency', async () => import('../../../../lib/pos/payment-idempotency'));
 
@@ -196,6 +198,7 @@ beforeEach(() => {
   role: 'STAFF',
  });
  mocks.getPosQrPaymentMode.mockReturnValue('fiuu');
+ mocks.getOpenPosBranchShiftId.mockResolvedValue(SHIFT_ID);
  mocks.createClient.mockResolvedValue({});
  mocks.assertCanAccessPosBranch.mockResolvedValue(undefined);
  mocks.assertAreaManagerScheduledForPos.mockResolvedValue(undefined);
@@ -223,14 +226,14 @@ afterEach(() => {
 describe('Fiuu VT conflict: recover the old order without a second SALE', () => {
  const paymentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const orderId = `RKJ_${paymentId.replaceAll('-', '').toUpperCase()}`;
- function arrangeConflict(difference: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) {
+ function arrangeConflict(difference: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}, lookup = false) {
   mocks.getPosQrPaymentMode.mockReturnValue('fiuu_vt');
   mocks.isFiuuVtEnabledForBranch.mockReturnValue(true);
   mocks.isFiuuVtNewSaleEnabledForBranch.mockReturnValue(true);
   const { adminQuery } = arrangeReadyPaymentPath();
-  adminQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null }) // Idempotency key
-   .mockResolvedValueOnce({ data: null, error: null }) // Paid-cart check
-   .mockResolvedValueOnce({
+  if (!lookup) adminQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: null }) // Idempotency key
+   .mockResolvedValueOnce({ data: null, error: null }); // Paid-cart check
+  adminQuery.maybeSingle.mockResolvedValueOnce({
     data: {
      id: paymentId, status: 'PENDING', amount_rm: 10, branch_id: BRANCH_ID, shift_id: SHIFT_ID,
      created_by: '55555555-5555-4555-8555-555555555555',
@@ -248,6 +251,70 @@ describe('Fiuu VT conflict: recover the old order without a second SALE', () => 
    });
   return adminQuery;
  }
+
+ function originalQrRequest() {
+  return new Request(`http://localhost/api/pos/qr-payments?branch_id=${BRANCH_ID}&shift_id=${SHIFT_ID}&cart_session_id=new-cart-002`);
+ }
+
+ it('finds the original on the official tablet without a checkout POST or provider call', async () => {
+  const query = arrangeConflict({}, {}, true);
+  mocks.isFiuuVtNewSaleEnabledForBranch.mockReturnValue(false);
+  const res = await GET(originalQrRequest());
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('private, no-store');
+  expect(await res.json()).toMatchObject({
+   blocked: true, blocking_vt_payment: { id: paymentId, amountRm: 10, newCartSessionId: 'new-cart-002' },
+  });
+  expect(query.eq).toHaveBeenCalledWith('organization_id', ORGANIZATION_ID);
+  expect(query.eq).toHaveBeenCalledWith('branch_id', BRANCH_ID);
+  expect(query.eq).toHaveBeenCalledWith('shift_id', SHIFT_ID);
+  expect(query.contains).toHaveBeenCalledWith('sale_payload', expect.objectContaining({ fiuu_enrollment_generation: 1 }));
+  expect(mocks.assertActivePosShiftMember).toHaveBeenCalled();
+  expect(mocks.assertOfficialPosDevice).toHaveBeenCalledWith(expect.anything(), BRANCH_ID, { recordSeen: false });
+  expect(query.insert).not.toHaveBeenCalled();
+  expect(query.update).not.toHaveBeenCalled();
+  expect(mocks.createFiuuDynamicQr).not.toHaveBeenCalled();
+ });
+
+ it('returns no active blocker without writing when the tablet lane is clear', async () => {
+  arrangeConflict({}, {}, true).maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
+  const res = await GET(originalQrRequest());
+  expect(await res.json()).toEqual({ blocked: false, blocking_vt_payment: null });
+ });
+
+ it.each([
+  [{}, { created_by: 'other-cashier' }],
+  [{ cart_session_id: 'new-cart-002' }, {}],
+  [{ payment_method: 'MIXED', cash_amount: 2 }, {}],
+  [{ fiuu_enrollment_generation: 2 }, {}],
+  [{}, { fiuu_vt_cashier_released_at: '2026-11-30T11:42:00.000Z' }],
+ ])('does not expose recovery identities outside the permitted checkout scope %#', async (sale, row) => {
+  const query = arrangeConflict(sale, row, true);
+  const res = await GET(originalQrRequest());
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ blocked: true, blocking_vt_payment: null });
+  expect(query.insert).not.toHaveBeenCalled();
+  expect(query.update).not.toHaveBeenCalled();
+ });
+
+ it('rejects a stale shift or unauthorized official device before looking up any payment', async () => {
+  arrangeConflict({}, {}, true);
+  mocks.getOpenPosBranchShiftId.mockResolvedValueOnce('previous-shift');
+  expect((await GET(originalQrRequest())).status).toBe(409);
+  mocks.assertOfficialPosDevice.mockRejectedValueOnce(new Error('Unauthorised tablet'));
+  expect((await GET(originalQrRequest())).status).toBe(403);
+  expect(mocks.createAdminClient).not.toHaveBeenCalled();
+ });
+
+ it('requests the original via GET independently of starting a sale', async () => {
+  arrangeConflict({}, {}, true);
+  const fetch = vi.fn(async (url: string, init: RequestInit) => GET(new Request(new URL(url, 'http://localhost'), init)));
+  vi.stubGlobal('fetch', fetch);
+  expect(await findOriginalFiuuVtPayment(BRANCH_ID, SHIFT_ID, 'new-cart-002')).toMatchObject({
+   blocked: true, payment: { id: paymentId, orderId },
+  });
+  expect(fetch.mock.calls[0]?.[1].method ?? 'GET').toBe('GET');
+ });
 
  it('allows an authorized cashier to select the original full QR, not the new cart', async () => {
   const query = arrangeConflict();

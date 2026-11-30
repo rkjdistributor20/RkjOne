@@ -601,7 +601,8 @@ describe('Fiuu VT cashier release safety contract', () => {
   const submitStart = cleanupEnd;
   const cleanupGuard = paymentDialog.indexOf('if (fiuuVtNativeCleanupPending)', submitStart);
   const paymentGuard = paymentDialog.indexOf('if (paymentErrorWithoutNativeCleanup)', submitStart);
-  const footerStart = paymentDialog.indexOf('disabled={loading || vtCleanupRunning');
+  const payButtonHandler = paymentDialog.indexOf('onClick={handlePay}');
+  const footerStart = paymentDialog.lastIndexOf('<Button', payButtonHandler);
   const footerEnd = paymentDialog.indexOf('</Button>', footerStart);
   const footer = paymentDialog.slice(footerStart, footerEnd);
   const completionStart = paymentDialog.indexOf('const completeFiuuVtCashierCleanup');

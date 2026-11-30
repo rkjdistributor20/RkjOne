@@ -316,6 +316,10 @@ Current review findings to fix before UI/external integration:
 
 ## Fiuu VT original-order recovery
 
+- On a short tablet viewport, verify “Semak QR asal” is in the fixed
+  checkout footer, including before submission. The lookup must not POST
+  checkout or prepare a STATUS until explicitly requested in the recovery view.
+
 - In tests, confirm the original cashier on the same enrolled tablet can request STATUS after QR display expiry. Preserve callback validation and the current customer's cart; do not send SALE or VOID from recovery.
 - Confirm pending or missing provider results keep the original record unresolved and do not release a real active payment. On focus or reconnect, read the callback queue and RKJ state without resending STATUS.
 - For production verification, observe an existing original reference and the next ordinary QR sale with its receipt; do not create a test payment.

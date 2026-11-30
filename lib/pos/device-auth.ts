@@ -136,6 +136,7 @@ export async function getPosDeviceContext(
 export async function assertOfficialPosDevice(
   profile: Pick<ProfileWithBranch, 'organization_id'>,
   branchId: string,
+  options: { recordSeen?: boolean } = {},
 ) {
   const context = await getPosDeviceContext(profile);
   if (context.mode !== 'PRODUCTION' || !context.device) {
@@ -151,10 +152,12 @@ export async function assertOfficialPosDevice(
     );
   }
 
-  const admin = createAdminClient();
-  await (admin as any)
-    .from('pos_devices')
-    .update({ last_seen_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('id', context.device.id);
+  if (options.recordSeen !== false) {
+    const admin = createAdminClient();
+    await (admin as any)
+      .from('pos_devices')
+      .update({ last_seen_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('id', context.device.id);
+  }
   return context.device;
 }

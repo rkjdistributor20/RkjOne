@@ -6,6 +6,13 @@ branch and registered tablet enrollment, a full-Fiuu-VT QR with a distinct
 cart may include `blocking_vt_payment` for original-order STATUS recovery.
 This does not allocate a new QR, release the lane or assert cancellation.
 
+`GET /api/pos/qr-payments?branch_id=<uuid>&shift_id=<uuid>&cart_session_id=<id>`
+looks up the current Fiuu VT device blocker before any checkout POST. It is
+read-only, private and uncached. The response contains `blocked` and only
+returns `blocking_vt_payment` for the same cashier, open shift, official
+tablet enrollment and a distinct current cart. An ineligible caller is not
+given the original reference. This lookup does not call Fiuu.
+
 ## Laporan operasi POS
 
 - `GET /api/pos/branch-overview?branch_id=<uuid>` returns the current kiosk
