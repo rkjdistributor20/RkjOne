@@ -16,6 +16,21 @@ describe('Supabase middleware Auth availability', () => {
   expect(response.headers.get('x-middleware-next')).toBe('1');
   expect(mock.getUser).not.toHaveBeenCalled();
  });
+ it.each(['GET', 'HEAD'])('does not call Auth on exact public diagnostics (%s) even with a stale cookie', async (method) => {
+  for (const path of ['/api/health', '/api/release']) {
+   const response = await updateSession(new NextRequest(`https://rkj.one${path}`, {
+    method, headers: { cookie: 'sb-test-auth-token=stale' },
+   }));
+   expect(response.headers.get('x-middleware-next')).toBe('1');
+  }
+  expect(mock.createServerClient).not.toHaveBeenCalled();
+ });
+ it('does not extend the bypass to neighboring URLs or non-read methods', async () => {
+  mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
+  expect((await updateSession(new NextRequest('https://rkj.one/api/health/extra'))).status).toBe(401);
+  await updateSession(new NextRequest('https://rkj.one/api/health', { method: 'POST' }));
+  expect(mock.getUser).toHaveBeenCalledTimes(2);
+ });
  it('does not mistake a temporary Auth error for a session that must sign in again', async () => {
   mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 504 } });
   const api = await updateSession(new NextRequest('https://rkj.one/api/pos/device'));

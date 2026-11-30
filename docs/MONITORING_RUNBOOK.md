@@ -1,5 +1,12 @@
 # RKJ One Monitoring Runbook
 
+- `GET /api/release` is public build metadata; it does not depend on
+  authentication or PostgreSQL. A successful response is not evidence
+  that a staff member can sign in.
+- `GET /api/health` makes one bounded, cookie-free database read; it returns
+  `503` if the read fails. Correlate Auth token requests, PostgreSQL logs and
+  scheduled Fiuu recovery separately before closing an incident.
+
 Last updated: 2026-07-08
 
 Purpose: repeatable checks for production stability after deployment.

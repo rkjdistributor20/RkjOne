@@ -1,4 +1,4 @@
-import { createServiceClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -8,8 +8,9 @@ export async function GET() {
  let supabaseOk = false;
 
  try {
- const supabase = await createServiceClient();
- const { error } = await supabase.from('branches').select('id', { head: true }).limit(1);
+ const supabase = createAdminClient();
+ const { error } = await supabase.from('branches').select('id', { head: true })
+  .limit(1).abortSignal(AbortSignal.timeout(4_000));
  supabaseOk = !error;
  } catch {
  supabaseOk = false;
