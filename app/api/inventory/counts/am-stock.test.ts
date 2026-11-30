@@ -50,18 +50,21 @@ function request(method: string, body?: object, params = '', id: string | null =
 let locationQuery: ReturnType<typeof query>;
 let countsQuery: ReturnType<typeof query>;
 let movementsQuery: ReturnType<typeof query>;
+let countBalancesQuery: ReturnType<typeof query>;
 
 beforeEach(() => {
  vi.resetAllMocks();
  locationQuery = query(location);
  countsQuery = query({ location_id: LOC });
  movementsQuery = query([]);
+ countBalancesQuery = query([]);
  mocks.profile.mockResolvedValue(AM);
  mocks.client.mockResolvedValue({ from: mocks.from, rpc: mocks.rpc });
  mocks.from.mockImplementation((table) => ({
   inventory_locations: locationQuery,
   stock_counts: countsQuery,
   stock_movements: movementsQuery,
+  inventory_balances: countBalancesQuery,
  }[table as string]));
  mocks.scope.mockResolvedValue({ branchIds: ['assigned'] });
  mocks.rpc.mockResolvedValue({ data: { status: 'APPROVED' }, error: null });
@@ -94,6 +97,48 @@ describe('AM stock scope', () => {
   expect((await review(request('PATCH', { count_id: COUNT, action: 'APPROVE' }))).status).toBe(403);
   expect(mocks.rpc).not.toHaveBeenCalled();
   expect(mocks.from).not.toHaveBeenCalledWith('stock_movements');
+  expect(mocks.from).not.toHaveBeenCalledWith('inventory_balances');
+ });
+
+ it('returns live balances only for recorded items at the authorized kiosk, without changing the original quantities', async () => {
+  const records = [{ id: COUNT, items: [
+   { stock_item_id: 'item', system_quantity: 8, counted_quantity: 5 },
+   { stock_item_id: 'item', system_quantity: 0, counted_quantity: 1 },
+  ] }];
+  const live = [{ stock_item_id: 'item', quantity: 0, unit: 'PCS', last_movement_at: '2026-11-30T04:12:00Z' }];
+  countBalancesQuery = query(live);
+  mocks.from.mockImplementation((table) => ({
+   inventory_locations: locationQuery, stock_counts: query(records), inventory_balances: countBalancesQuery,
+  }[table as string]));
+  const response = await listCounts(request('GET', undefined, `?location_id=${LOC}&branch_id=ignored`));
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(await response.json()).toEqual({
+   counts: records, balance_checked_at: expect.any(String), current_balances: live,
+  });
+  expect(countBalancesQuery.eq).toHaveBeenCalledWith('location_id', LOC);
+  expect(countBalancesQuery.eq).toHaveBeenCalledWith('organization_id', AM.organization_id);
+  expect(countBalancesQuery.in).toHaveBeenCalledExactlyOnceWith('stock_item_id', ['item']);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+
+ it('does not query balances when there are no pending counts', async () => {
+  mocks.from.mockImplementation((table) => table === 'inventory_locations' ? locationQuery : query([]));
+  const response = await listCounts(request('GET', undefined, `?location_id=${LOC}`));
+  expect(await response.json()).toMatchObject({ counts: [], current_balances: [] });
+  expect(mocks.from).not.toHaveBeenCalledWith('inventory_balances');
+ });
+
+ it('preserves the submitted count but does not fabricate live balances when the ledger read fails', async () => {
+  const records = [{ id: COUNT, items: [{ stock_item_id: 'item', system_quantity: null, counted_quantity: 3 }] }];
+  const failedBalances = { ...countBalancesQuery, then: (resolve: (value: unknown) => void) =>
+   Promise.resolve({ data: null, error: { message: 'DB unavailable' } }).then(resolve) };
+  mocks.from.mockImplementation((table) => ({
+   inventory_locations: locationQuery, stock_counts: query(records), inventory_balances: failedBalances,
+  }[table as string]));
+  const response = await listCounts(request('GET', undefined, `?location_id=${LOC}`));
+  expect(await response.json()).toEqual({ counts: records, balance_checked_at: null, current_balances: [] });
+  expect(mocks.rpc).not.toHaveBeenCalled();
  });
 
  it('denies non-kiosk, inactive and foreign-tenant receipt records', async () => {

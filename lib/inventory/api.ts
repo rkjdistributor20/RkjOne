@@ -7,7 +7,7 @@ import type {
  KioskOverviewBranch,
  KioskOverviewSummary,
  LineItemInput,
- PendingInventoryCount,
+ PendingInventoryCountReview,
  StockItemOption,
  StockMovementRow,
  StockTransferRow,
@@ -155,8 +155,9 @@ export async function submitCount(
 }
 
 export function fetchPendingInventoryCounts(locationId: string) {
- return fetchJson<{ counts: PendingInventoryCount[] }>(
+ return fetchJson<PendingInventoryCountReview>(
  `/api/inventory/counts?${new URLSearchParams({ location_id: locationId })}`,
+ { cache: 'no-store' },
  );
 }
 

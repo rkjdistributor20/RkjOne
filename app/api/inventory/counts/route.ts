@@ -9,6 +9,9 @@ import {
  stockGuardErrorMessage,
  stockPostingErrorStatus,
 } from '@/lib/inventory/stock-guard';
+import type { InventoryCountReviewBalance, PendingInventoryCount } from '@/lib/inventory/types';
+
+const privateRead = { headers: { 'Cache-Control': 'private, no-store' } };
 
 export async function GET(request: Request) {
  const profile = await getCurrentProfile();
@@ -30,7 +33,27 @@ export async function GET(request: Request) {
  `).eq('organization_id', profile.organization_id).eq('location_id', locationId).eq('status', 'PENDING')
  .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(100);
  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
- return NextResponse.json({ counts: data ?? [] });
+
+ // The verified-capture migration is live but captured_at is not yet in the generated types.
+ const counts = (data ?? []) as unknown as PendingInventoryCount[];
+ const itemIds = [...new Set(counts.flatMap((count) => count.items.map((item) => item.stock_item_id)))];
+ const currentBalances: InventoryCountReviewBalance[] = [];
+ // Read only the SKUs in these counts, after authorizing the same kiosk and
+ // through the authenticated client (including the ledger's existing RLS).
+ for (let i = 0; i < itemIds.length; i += 100) {
+  const { data: rows, error: balanceError } = await supabase.from('inventory_balances')
+   .select('stock_item_id, quantity, unit, last_movement_at')
+   .eq('organization_id', profile.organization_id).eq('location_id', locationId)
+   .in('stock_item_id', itemIds.slice(i, i + 100));
+  if (balanceError) {
+   // Preserve the count for inspection/rejection; do not mix in partial live data.
+   return NextResponse.json({ counts, balance_checked_at: null, current_balances: [] }, privateRead);
+  }
+  currentBalances.push(...(rows ?? []));
+ }
+ return NextResponse.json({
+  counts, balance_checked_at: new Date().toISOString(), current_balances: currentBalances,
+ }, privateRead);
 }
 
 export async function PATCH(request: Request) {

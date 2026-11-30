@@ -53,6 +53,12 @@ Staff counts can carry a server-issued capture; data without a verified
 baseline stay as evidence requiring recount. Review reports include recorded
 VOID/refund details, actual POS/attendance times, and shift cash differences.
 
+`GET /api/inventory/counts?location_id=…` returns pending AM counts and the
+separately read `current_balances` for their items in the same authorized kiosk.
+`balance_checked_at` is null if the live ledger read failed. A missing balance
+row is not synthesized as zero. The response is private and not cached; it does
+not post stock or relax the existing approval protections.
+
 `GET /api/pos/shift-members` reads the open shift under the existing auth and
 branch guard. The response includes `viewerProfileId` for the authenticated
 session and uses `Cache-Control: private, no-store`. The POS client rejects a

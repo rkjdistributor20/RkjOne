@@ -19,6 +19,9 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   only a migration starting point. Role changes clear AM scope.
 - Scoped stock receipts, audit adjustments, count/recount decisions and
   source/destination-owned transfers. Linked fleet deliveries keep the existing path.
+- AM count review exposes the recorded baseline and variance separately from the
+  live kiosk balance. Validate the display on an AM iPad using an existing
+  pending count without submitting any decision.
 - Weekly planned vs actual shifts, branch/MYT sales, stock history and CSV.
   Verified staff self-start does not require AM approval. No new payment
   refund, VOID or financial configuration permissions.

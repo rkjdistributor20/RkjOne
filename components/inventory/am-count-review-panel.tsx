@@ -1,15 +1,33 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { fetchPendingInventoryCounts, reviewInventoryCount } from '@/lib/inventory/api';
-import type { PendingInventoryCount } from '@/lib/inventory/types';
+import { compareInventoryCount } from '@/lib/inventory/count-review';
+import type { PendingInventoryCountReview } from '@/lib/inventory/types';
 
-export function AmCountReviewPanel({ locationId, onReviewed }: { locationId: string; onReviewed: () => void }) {
- const [counts, setCounts] = useState<PendingInventoryCount[] | null>(null);
+const qtyFormat = new Intl.NumberFormat('ms-MY', { maximumFractionDigits: 4 });
+const signedQtyFormat = new Intl.NumberFormat('ms-MY', { maximumFractionDigits: 4, signDisplay: 'exceptZero' });
+const reviewTime = new Intl.DateTimeFormat('ms-MY', {
+ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur',
+});
+
+function ReviewMetric({ label, children }: { label: string; children: ReactNode }) {
+ return <div className="min-w-0 rounded-md bg-muted/50 p-2.5">
+  <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+  <dd className="mt-1 break-words font-semibold tabular-nums">{children}</dd>
+ </div>;
+}
+
+export function AmCountReviewPanel({ locationId, locationLabel, onReviewed }: {
+ locationId: string; locationLabel: string; onReviewed: () => void;
+}) {
+ const [review, setReview] = useState<PendingInventoryCountReview | null>(null);
+ const [loading, setLoading] = useState(true);
+ const loadVersion = useRef(0);
  const [loadError, setLoadError] = useState('');
  const [decisionError, setDecisionError] = useState('');
  const [selection, setSelection] = useState<{ id: string; action: 'APPROVE' | 'REJECT' } | null>(null);
@@ -17,19 +35,27 @@ export function AmCountReviewPanel({ locationId, onReviewed }: { locationId: str
  const [saving, setSaving] = useState(false);
 
  const load = useCallback(async () => {
+  const version = ++loadVersion.current;
+  setLoading(true);
   try {
    const response = await fetchPendingInventoryCounts(locationId);
-   setCounts(response.counts);
+   if (version !== loadVersion.current) return;
+   setReview(response);
    setLoadError('');
   } catch (err) {
-   setLoadError(err instanceof Error ? err.message : 'Gagal memuatkan kiraan stok');
+   if (version === loadVersion.current) {
+    setLoadError(err instanceof Error ? err.message : 'Gagal memuatkan kiraan stok');
+   }
+  } finally {
+   if (version === loadVersion.current) setLoading(false);
   }
  }, [locationId]);
 
  useEffect(() => { void load(); }, [load]);
 
  async function decide() {
-  if (!selection || saving || (selection.action === 'REJECT' && !reason.trim())) return;
+  if (!selection || saving || loading ||
+   (selection.action === 'APPROVE' ? !review?.balance_checked_at : !reason.trim())) return;
   setSaving(true);
   setDecisionError('');
   try {
@@ -47,48 +73,70 @@ export function AmCountReviewPanel({ locationId, onReviewed }: { locationId: str
  }
 
  if (loadError) return <div role="alert" className="space-y-2">
-  <p>{loadError}</p><Button variant="outline" onClick={() => void load()}>Cuba semula</Button>
+  <p>{loadError}</p><Button variant="outline" disabled={loading} onClick={() => void load()}>Cuba semula</Button>
  </div>;
- if (!counts) return <p role="status">Memuatkan kiraan stok…</p>;
+ if (!review) return <p role="status">Memuatkan kiraan stok…</p>;
+ const { counts, balance_checked_at: checkedAt, current_balances: balances } = review;
+ const byItem = new Map(balances.map((balance) => [balance.stock_item_id, balance]));
 
  return <div className="space-y-3">
   <p className="text-sm text-muted-foreground">
-   Semak versi kiraan sebelum memutuskan. Kelulusan menyelaraskan perbezaan kiraan tanpa menimpa pergerakan stok selepas kiraan.
+   Perbezaan = kiraan fizikal staf − baki sistem ketika kiraan. Baki semasa ialah rujukan berasingan;
+   kelulusan tidak menimpa pergerakan stok selepas kiraan.
   </p>
-  <Button variant="outline" size="sm" disabled={saving} onClick={() => void load()}>Muat semula</Button>
+  <Button variant="outline" size="sm" disabled={saving || loading} onClick={() => void load()}>
+   {loading ? 'Memuatkan…' : 'Muat semula'}
+  </Button>
   {decisionError && <p role="alert" className="text-sm text-destructive">{decisionError}</p>}
   {!counts.length && <p className="text-sm">Tiada kiraan stok menunggu semakan di kiosk ini.</p>}
+  {counts.length > 0 && (checkedAt
+   ? <p className="text-sm text-muted-foreground">Baki semasa disemak {reviewTime.format(new Date(checkedAt))} MYT</p>
+   : <p role="alert" className="text-sm text-destructive">Baki semasa gagal dimuatkan. Muat semula sebelum meluluskan.</p>)}
   {counts.map((count) => <Card key={count.id}>
    <CardHeader className="pb-2">
     <CardTitle className="text-base">{count.count_number}</CardTitle>
+    <p className="text-sm font-medium">{locationLabel}</p>
     <p className="text-sm text-muted-foreground">
-     {count.counter?.full_name ?? 'Penghantar kiraan'} · Dihantar {new Date(count.created_at).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' })}
+     {count.counter?.full_name ?? 'Nama staf tidak tersedia'} · Dihantar {reviewTime.format(new Date(count.created_at))} MYT
     </p>
     {count.captured_at && <p className="text-sm text-muted-foreground">
-     Snapshot {new Date(count.captured_at).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' })}
+     Masa rekod rujukan: {reviewTime.format(new Date(count.captured_at))} MYT
     </p>}
    </CardHeader>
    <CardContent className="space-y-3 text-sm">
     {count.notes && <p>{count.notes}</p>}
-    <div className="space-y-1 text-xs text-muted-foreground">
-     {[...new Set(count.items.map((item) => item.stock_item_id))].map((itemId) => {
-      const lines = count.items.filter((item) => item.stock_item_id === itemId);
-      const baseline = lines.some((item) => item.system_quantity === null) ? null
-       : lines.reduce((total, item) => total + Number(item.system_quantity), 0);
-      const counted = lines.reduce((total, item) => total + Number(item.counted_quantity), 0);
-      return <p key={itemId}>{lines[0].stock_item?.name ?? itemId}: {count.captured_at ? 'baki snapshot' : 'baki rujukan'} {baseline ?? 'tidak tersedia'}, jumlah dikira {counted} {lines[0].unit}</p>;
-     })}
-    </div>
-    {count.items.map((item, index) => <p key={`${item.stock_item_id}-${index}`}>
-     {item.stock_item?.name ?? item.stock_item_id}{item.production_date ? ` (${item.production_date})` : ''}:
-     {' '}{item.counted_quantity} {item.unit} dikira
-    </p>)}
+    {compareInventoryCount(count, byItem).map((item) => <div key={item.itemId} className="space-y-2 rounded-lg border p-3">
+     <p className="font-semibold">{item.name}</p>
+     <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+      <ReviewMetric label="Baki sistem ketika kiraan">
+       {item.baseline === null ? 'Tidak tersedia' : `${qtyFormat.format(item.baseline)} ${item.unit}`}
+      </ReviewMetric>
+      <ReviewMetric label="Kiraan fizikal staf">
+       {item.counted.map(([unit, quantity]) => <span key={unit} className="block">{qtyFormat.format(quantity)} {unit}</span>)}
+      </ReviewMetric>
+      <ReviewMetric label="Perbezaan ketika kiraan">
+       {item.variance === null ? 'Tidak dapat dikira' : `${signedQtyFormat.format(item.variance)} ${item.unit}`}
+      </ReviewMetric>
+      <ReviewMetric label="Baki sistem semasa">
+       {item.current ? `${qtyFormat.format(item.current.quantity)} ${item.current.unit}` : 'Tidak tersedia'}
+      </ReviewMetric>
+     </dl>
+     {!item.unitsMatch && <p className="text-sm text-destructive">Unit stok tidak sepadan. Semak unit sebelum membuat keputusan.</p>}
+     {item.changedSinceCapture && <p className="text-sm font-medium">
+      Stok bergerak selepas masa kiraan. Semak baki semasa; jika versi kiraan lapuk, minta staf kira semula.
+     </p>}
+     {item.datedLines.length > 0 && <ul className="space-y-1 text-xs text-muted-foreground" aria-label="Kiraan staf mengikut tarikh pengeluaran">
+      {item.datedLines.map((line, index) => <li key={index}>
+       Tarikh pengeluaran {line.production_date}: {qtyFormat.format(line.counted_quantity)} {line.unit} dikira oleh staf
+      </li>)}
+     </ul>}
+    </div>)}
     <div className="flex flex-wrap gap-2">
-     <Button size="sm" variant="outline" disabled={saving || !count.items.length}
+     <Button size="sm" variant="outline" disabled={saving || loading || !checkedAt || !count.items.length}
       onClick={() => { setSelection({ id: count.id, action: 'APPROVE' }); setReason(''); setDecisionError(''); }}>
       Luluskan
      </Button>
-     <Button size="sm" variant="outline" disabled={saving}
+     <Button size="sm" variant="outline" disabled={saving || loading}
       onClick={() => { setSelection({ id: count.id, action: 'REJECT' }); setReason(''); setDecisionError(''); }}>
       Tolak
      </Button>
@@ -98,9 +146,9 @@ export function AmCountReviewPanel({ locationId, onReviewed }: { locationId: str
       ? <label className="block space-y-1"><span>Sebab penolakan (wajib)</span>
        <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} disabled={saving} />
       </label>
-      : <p>Pos kelulusan untuk versi {count.count_number}?</p>}
+      : <p>Sahkan kelulusan kiraan {count.count_number}?</p>}
      <div className="flex flex-wrap gap-2">
-      <Button size="sm" disabled={saving || (selection.action === 'REJECT' && !reason.trim())}
+      <Button size="sm" disabled={saving || loading || (selection.action === 'APPROVE' ? !checkedAt : !reason.trim())}
        onClick={() => void decide()}>{selection.action === 'REJECT' ? 'Sahkan tolak' : 'Sahkan lulus'}</Button>
       <Button size="sm" variant="outline" disabled={saving} onClick={() => setSelection(null)}>Batal</Button>
      </div>

@@ -425,7 +425,7 @@ export function AreaManagerInventoryDashboard({
  />)}
 
  {activeTab === 'review-counts' && isKioskView && (
- <AmCountReviewPanel locationId={selectedLocationId} onReviewed={reload} />)}
+ <AmCountReviewPanel locationId={selectedLocationId} locationLabel={formatLocationLabel(selectedLocation)} onReviewed={reload} />)}
 
  {activeTab === 'count' && stockAccess?.canCount && (
  <StockLineForm

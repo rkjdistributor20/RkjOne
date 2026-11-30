@@ -179,6 +179,20 @@ export interface PendingInventoryCount {
  }>;
 }
 
+export interface InventoryCountReviewBalance {
+ stock_item_id: string;
+ quantity: number;
+ unit: string;
+ last_movement_at: string | null;
+}
+
+export interface PendingInventoryCountReview {
+ counts: PendingInventoryCount[];
+ /** Null when the live balances could not be loaded. */
+ balance_checked_at: string | null;
+ current_balances: InventoryCountReviewBalance[];
+}
+
 export interface CountItemInput {
  stock_item_id: string;
  counted_quantity: number;

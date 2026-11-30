@@ -40,6 +40,10 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   Outgoing transfers do not count as incoming. In the pickup planner, legacy
   aggregate bread with no batch remains blocked and points to physical
   production-date reconciliation, not a second manual receipt.
+- In Semak Kiraan, compare the recorded system balance, physical count,
+  variance and live balance before the decision buttons. Check zero separately
+  from missing evidence, multi-date counts, and activity after capture.
+  On the AM iPad, view an existing pending count only; do not submit a decision.
 
 ## POS closure with detached VT review
 
