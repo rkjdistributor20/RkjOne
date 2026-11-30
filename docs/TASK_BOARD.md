@@ -35,8 +35,13 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   live kiosk balance. Validate the display on an AM iPad using an existing
   pending count without submitting any decision.
 - Weekly planned vs actual shifts, branch/MYT sales, stock history and CSV.
-  Verified staff self-start does not require AM approval. No new payment
-  refund, VOID or financial configuration permissions.
+  Verified staff self-start does not require a separate membership approval.
+  The opt-in opening requirement is separate: a published work slot or a
+  verified replacement for a new shift. Enable for all active branches in
+  audited batches, including those without published schedules. Staff without
+  an eligible assignment are directed to their branch AM and can retry after
+  publication. Verify production activation separately from shift-opening UAT.
+  No new payment refund, VOID or financial configuration permissions.
 - Follow-up gaps: immutable capture or explicit recount for historical stock
   counts; partial/discrepant receipts and linked reversals; retry-safe direct
   AM stock posting; weekly overlap/audit; read-only VOID/refund and shift cash

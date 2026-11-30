@@ -22,8 +22,8 @@ Setiap cawangan hanya boleh mempunyai satu tablet rasmi yang aktif pada satu mas
 
 ## Tanggungjawab AM
 
-1. Pastikan staf jualan dimasukkan dalam jadual syif yang betul.
-2. Semak dan luluskan keahlian syif sebelum staf membuat jualan sebenar.
+1. Terbitkan Jadual Mingguan bagi cawangan yang ditugaskan dan pastikan staf bertugas dipadankan dengan hari serta cawangan yang betul.
+2. Gunakan proses penugasan ganti yang sah jika staf berubah. Jangan kongsi akaun atau membuka syif dengan akaun pengurus bagi pihak staf.
 3. Jika AM menggantikan staf semasa kecemasan, AM mesti memasukkan diri dalam jadual syif dahulu.
 4. Jangan berkongsi kod pendaftaran melalui kumpulan umum atau menyimpannya dalam nota terbuka.
 
@@ -32,10 +32,18 @@ Setiap cawangan hanya boleh mempunyai satu tablet rasmi yang aktif pada satu mas
 1. Gunakan tablet syarikat yang ditetapkan untuk cawangan.
 2. Log masuk menggunakan akaun sendiri. Jangan berkongsi kata laluan.
 3. Pastikan paparan menunjukkan `POS Rasmi` dan nama cawangan yang betul.
-4. Buka syif atau sertai syif yang telah diluluskan.
+4. Buka syif baharu jika layak, atau sertai syif sedia ada melalui aliran mula bertugas.
 5. Lengkapkan semakan stok pembukaan sebelum transaksi pertama.
 6. Jalankan transaksi, semak kaedah bayaran, dan keluarkan resit.
 7. Tutup syif serta rekod kiraan tunai dan stok pada akhir operasi.
+
+## Syarat jadual untuk membuka syif baharu (secara berperingkat)
+
+- Setelah diaktifkan bagi cawangan, staf biasa memerlukan slot Jadual Mingguan yang telah diterbitkan atau penugasan ganti yang telah diluluskan dan mempunyai jejak audit sepadan. Draf, hari rehat dan salinan jadual yang tidak lagi berkuat kuasa tidak melayakkan staf.
+- Tarikh menggunakan MYT. Waktu sebenar pada hari yang dijadualkan kekal fleksibel; slot semalam hanya diterima jika syif merentas tengah malam dan belum tamat. Staf yang menerima mesej tiada jadual hendaklah menghubungi AM. AM boleh menerbitkan slot ganti dalam jadual yang betul jika kelulusan lama tiada bukti yang boleh disahkan.
+- Aktifkan untuk semua cawangan aktif dalam kumpulan kecil, tanpa menunggu jadual diterbitkan. Pelayan menyemak jadual semasa setiap kali staf cuba membuka syif. Jika jadual tiada atau salah, staf hubungi AM cawangan, kemudian cuba semula tanpa log keluar. Jadual yang diterbitkan oleh AM dalam skopnya atau HQ yang diberi kuasa terus sah.
+- Tindakan HQ melalui pemilik pangkalan data: `private_rkj.configure_pos_staff_open_schedule(branch_id, true)`; undur pada cawangan terjejas sahaja dengan `false`. Perubahan dicatat untuk audit dan tidak membuka atau menutup syif. Pendaftaran tablet rasmi kekal sebagai syarat berasingan untuk staf menggunakan POS.
+- Syif yang sudah terbuka, penyertaan staf dalam syif tersebut, rekod kehadiran dan aliran pembayaran tidak berubah. Semakan production menggunakan bukti jadual, tablet dan operasi sedia ada—tanpa membuka/menutup syif semata-mata untuk ujian.
 
 ## Kiraan Stok Staf Jika Sambungan Terputus
 

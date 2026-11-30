@@ -1,5 +1,6 @@
 // Run with an isolated @electric-sql/pglite module:
 // node supabase/tests/am_verified_pos_local.mjs /absolute/path/to/pglite/dist/index.js
+// Add --staff-opening-schedule-only to exercise the new gate without running any payment fixture.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -17,6 +18,8 @@ const laterBranch = '00000000-0000-4000-a000-000000000013';
 const device = '00000000-0000-4000-a000-000000000014';
 const wrongOrg = '00000000-0000-4000-a000-000000000015';
 const outside = '00000000-0000-4000-a000-000000000016';
+const plan = '00000000-0000-4000-a000-000000000017';
+const joiner = '00000000-0000-4000-a000-000000000018';
 
 try {
  await db.exec(`
@@ -91,6 +94,107 @@ try {
  const open = (generation) => query('SELECT public.start_verified_pos_staff_shift($1,$2,$3,$4,NULL,10) AS result', [staff,device,generation,branch]);
  assert.equal((await query("SELECT has_function_privilege('authenticated','public.open_pos_shift(uuid,numeric,uuid)','EXECUTE') AS allowed")).allowed,false);
  await assert.rejects(open(5),/Tablet POS rasmi/);
+ if (process.argv.includes('--staff-opening-schedule-only')) {
+  const prior = (await open(4)).result;
+  assert.equal(prior.schedule, 'NO_PUBLISHED_SCHEDULE');
+  const staffId = prior.member.staff_id;
+  const today = "(clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date";
+  await db.exec(`
+   CREATE SCHEMA private_rkj;
+   ALTER TABLE public.staff ADD COLUMN on_hold boolean NOT NULL DEFAULT false;
+   ALTER TABLE public.staff_shifts ADD COLUMN notes text, ADD COLUMN approved_by uuid, ADD COLUMN approved_at timestamptz;
+   CREATE TYPE public.weekly_roster_status AS ENUM ('DRAFT','PUBLISHED');
+   CREATE TABLE public.weekly_roster_plans (id uuid PRIMARY KEY, organization_id uuid, branch_id uuid,
+     week_start_date date, status public.weekly_roster_status, published_at timestamptz, published_by uuid);
+   CREATE TABLE public.weekly_roster_entries (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), plan_id uuid, staff_id uuid,
+     day_index integer, is_off boolean NOT NULL DEFAULT false, template_id uuid, scheduled_start time, scheduled_end time);
+   CREATE TABLE public.shift_templates (id uuid PRIMARY KEY, organization_id uuid, start_time time, end_time time);
+   CREATE FUNCTION public.organization_id() RETURNS uuid LANGUAGE sql STABLE AS $$
+    SELECT organization_id FROM public.profiles WHERE id = auth.uid()
+   $$;
+   CREATE FUNCTION public.can_manage_roster_branch(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT public.user_role() IN ('SUPER_ADMIN','ADMIN','OPERATION_MANAGER','AREA_MANAGER') AND public.has_branch_access($1)
+   $$;
+   INSERT INTO public.weekly_roster_plans VALUES
+    ('${plan}','${org}','${branch}',date_trunc('week',${today}::timestamp)::date,'DRAFT',NULL,NULL);
+   INSERT INTO public.weekly_roster_entries(plan_id,staff_id,day_index,scheduled_start,scheduled_end)
+    VALUES('${plan}','${staffId}', extract(isodow FROM ${today})::int-1, '13:00','17:00');
+   INSERT INTO public.profiles VALUES('${joiner}','${org}','STAFF','ACTIVE','${branch}','${region}');
+   INSERT INTO public.staff(organization_id,profile_id,branch_id,status,full_name)
+    VALUES('${org}','${joiner}','${branch}','ACTIVE','Synthetic POS joiner');
+  `);
+  const rosterMigration = migration('20261127223000_guard_and_audit_weekly_roster');
+  await db.exec(rosterMigration.slice(rosterMigration.indexOf('CREATE VIEW public.roster_planned_shifts'),
+   rosterMigration.indexOf('-- Local calendar timestamps')));
+  await db.exec(rosterMigration.slice(rosterMigration.indexOf('CREATE FUNCTION private_rkj.guard_am_legacy_shift_decision'),
+   rosterMigration.indexOf('CREATE POLICY am_staff_shifts_no_direct_insert')));
+  await db.exec('BEGIN;\n' + migration('20261201011500_gate_staff_pos_shift_open_on_schedule') + '\nCOMMIT;');
+  const configure = (enabled, branchId = branch) => query('SELECT private_rkj.configure_pos_staff_open_schedule($1,$2) AS changed',
+   [branchId,enabled]);
+  const eligible = (at) => query(`SELECT private_rkj.pos_has_opening_schedule($1,$2,$3,${at ? '$4::timestamptz' : 'clock_timestamp()'}) AS ok`,
+   at ? [org,branch,staffId,at] : [org,branch,staffId]);
+  const sameBranchAssignment = (shiftDate, start, end, status = 'PENDING') => query(`
+    INSERT INTO public.staff_shifts(organization_id,staff_id,branch_id,shift_date,scheduled_start,scheduled_end,status)
+    VALUES($1,$2,$3,${shiftDate ? '$7' : today},$4,$5,$6) RETURNING id`,
+    [...[org,staffId,branch,start,end,status], ...(shiftDate ? [shiftDate] : [])]);
+  assert.equal((await query('SELECT count(*)::int AS n FROM private_rkj.pos_staff_open_schedule_gates')).n, 0);
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+   assert.equal((await query(`SELECT has_function_privilege($1,
+    'private_rkj.configure_pos_staff_open_schedule(uuid,boolean)','EXECUTE') AS allowed`, [role])).allowed,false);
+  }
+  assert.equal((await eligible()).ok,false);
+  await db.query("INSERT INTO public.branches VALUES($1,$2,'INACTIVE',$3)",[laterBranch,org,region]);
+  await assert.rejects(configure(true,laterBranch),/hanya boleh diaktifkan untuk cawangan aktif/);
+  await db.query("UPDATE public.branches SET status='ACTIVE' WHERE id=$1",[laterBranch]);
+  // Activation is possible even with neither a verified tablet nor a roster.
+  assert.equal((await configure(true,laterBranch)).changed,true);
+  assert.equal((await configure(false,laterBranch)).changed,true);
+  assert.equal((await configure(true)).changed,true);
+  assert.equal((await configure(true)).changed,false);
+  assert.equal((await open(4)).result.reused,true);
+  await db.query('SELECT public.start_verified_pos_staff_shift($1,$2,4,$3,$4,NULL)',[joiner,device,branch,prior.shift.id]);
+  await db.query("UPDATE public.pos_shifts SET status='CLOSED' WHERE id=$1",[prior.shift.id]);
+  const scheduleRequired = e => e.code === '42501' && e.message.includes('Hubungi AM cawangan');
+  await assert.rejects(open(4),scheduleRequired);
+  assert.equal((await query("SELECT count(*)::int AS n FROM public.pos_shifts WHERE status='OPEN'")).n,0);
+  await db.query("UPDATE public.weekly_roster_plans SET status='PUBLISHED', published_by=$1 WHERE id=$2",[am,plan]);
+  assert.equal((await eligible()).ok,false);
+  await assert.rejects(open(4),scheduleRequired);
+  // Use the same staff session and the existing tablet; honor HQ publication too.
+  await db.query("UPDATE public.weekly_roster_plans SET published_at=clock_timestamp(), published_by=$1 WHERE id=$2",[admin,plan]);
+  assert.equal((await eligible()).ok,true);
+  assert.notEqual((await open(4)).result.shift.id,prior.shift.id);
+  await db.query("UPDATE public.pos_shifts SET status='CLOSED' WHERE status='OPEN' AND branch_id=$1",[branch]);
+  await db.query("UPDATE public.weekly_roster_entries SET is_off=true WHERE plan_id=$1",[plan]);
+  await db.query(`INSERT INTO public.staff_shifts(organization_id,staff_id,branch_id,shift_date,scheduled_start,scheduled_end,status,notes)
+   VALUES($1,$2,$3,${today},'08:00','17:00','APPROVED','roster:'||$4::text),
+         ($1,$2,$5,${today},'08:00','17:00','APPROVED',NULL)`,[org,staffId,branch,plan,outside]);
+  const pending = await sameBranchAssignment(null,'06:00','14:00');
+  await assert.rejects(open(4),scheduleRequired);
+  await uid(staff);
+  const unverified = await sameBranchAssignment(null,'06:00','13:00');
+  await db.query("UPDATE public.staff_shifts SET status='APPROVED', approved_by=$1, approved_at=clock_timestamp() WHERE id=$2",[am,unverified.id]);
+  assert.equal((await eligible()).ok,false);
+  await uid(am);
+  await db.query("UPDATE public.staff_shifts SET status='APPROVED', approved_by=$1, approved_at=clock_timestamp() WHERE id=$2",[am,pending.id]);
+  assert.equal((await eligible()).ok,true);
+  const assigned = (await open(4)).result;
+  await db.query("UPDATE public.pos_shifts SET status='CLOSED' WHERE id=$1",[assigned.shift.id]);
+  await db.query("UPDATE public.staff_shifts SET scheduled_end='12:00' WHERE id=$1",[pending.id]);
+  assert.equal((await eligible()).ok,false);
+  await assert.rejects(open(4),scheduleRequired);
+  await uid(admin);
+  const overnight = await sameBranchAssignment('2026-11-29','22:00','03:00');
+  await db.query("UPDATE public.staff_shifts SET status='APPROVED', approved_by=$1, approved_at='2026-11-29 12:00:00+08' WHERE id=$2",[admin,overnight.id]);
+  assert.equal((await eligible('2026-11-30T01:00:00+08:00')).ok,true);
+  assert.equal((await eligible('2026-11-30T03:00:00+08:00')).ok,false);
+  assert.equal((await configure(false)).changed,true);
+  assert.equal((await configure(false)).changed,false);
+  assert.ok((await open(4)).result.shift.id);
+  assert.equal((await query('SELECT count(*)::int AS n FROM public.pos_transactions')).n,0);
+  assert.equal((await query("SELECT count(*)::int AS n FROM public.audit_logs WHERE action='POS_STAFF_OPEN_SCHEDULE_GATE_CHANGED' AND entity_id=$1",[branch])).n,2);
+  console.log('PASS: active-branch enforcement even without roster/tablet, draft denial, retry after publication, existing-shift join/retry, approved replacement proof, MYT overnight cutoff, rollback; no payment fixtures executed.');
+ } else {
  const result = (await open(4)).result;
  assert.equal(result.member.status,'ACTIVE');
  assert.equal(result.member.approved_by,null);
@@ -120,6 +224,7 @@ try {
  await db.query("UPDATE public.profiles SET role='STAFF' WHERE id=$1",[am]);
  assert.equal((await query('SELECT has_branch_access($1) AS allowed',[laterBranch])).allowed,false);
  console.log('PASS: registered POS, schedule advisory, idempotent self-start, offline/online QR separation, branch revocation and cross-tenant grant denial.');
+ }
 } finally {
  await db.close();
 }
