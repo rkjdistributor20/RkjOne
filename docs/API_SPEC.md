@@ -60,9 +60,17 @@ across days. No report endpoint performs a payment or finance mutation.
   status and audits the before/after lists.
 - `POST /api/pos/shift` and self-join through `POST /api/pos/shift-members`:
   a registered active cashier must match their own branch, active staff record
-  and officially enrolled device. Approved roster status is not required for
-  ordinary staff. Missing/out-of-window schedules are audited and notified to
-  the assigned AM. The endpoints do not rewrite a closed shift or attendance.
+  and officially enrolled device. At branches opted into the schedule gate,
+  creating a new shift requires a published slot or an auditable, approved
+  replacement for the same staff member, branch and MYT day (or a continuing
+  overnight slot). A missing assignment returns `403` and creates no shift.
+  The response asks the cashier to contact the branch AM and retry once the
+  roster is published or corrected. Eligibility is read live on each attempt.
+  Same-day flexible hours, self-join, an idempotent retry of an existing opening
+  and the separate manager flow are unchanged. Until the branch opts in, a
+  missing schedule remains advisory. The endpoints do not rewrite a closed
+  shift or attendance. Branch activation does not require a published roster
+  or a tablet; the cashier's existing official-tablet check still applies.
 - AM operational report and export paths enforce current branch grants; the
   stock and transfer routes enforce branch rights by posting side. Online
   manual QR and offline cash post through separate registered-device RPCs.

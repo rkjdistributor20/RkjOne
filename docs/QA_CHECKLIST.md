@@ -46,6 +46,13 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   identity, denial for a mismatched device/branch, no stale approval replay
   and continued offline cash-only behavior. Do not create production sales
   or real staff UAT solely to validate a release.
+- For the opt-in staff opening gate, run the disposable PostgreSQL fixture
+  `am_verified_pos_local.mjs --staff-opening-schedule-only` (module path is
+  the first argument). Check activation without a roster or tablet, rejection
+  of inactive branches, denial for a draft, authorized HQ publication and retry,
+  existing tablet authorization, same-day flexibility, overnight cutoff,
+  auditable replacements, existing-shift retry/join, and per-branch rollback.
+  Never test by opening or closing a real shift.
 - Follow-up checks: replay one external receipt and one adjustment, retry a
   partial receipt with the same key, reject stale receipt versions, require
   the other end to accept a reversal, verify a missing capture cannot approve,
