@@ -1759,6 +1759,9 @@ export function PaymentDialog({
   let cleanupInFlight = false;
   const retryDeferredCleanup = async () => {
    if (cancelled || cleanupInFlight) return;
+   // The original-order dialog owns this terminal while the cashier checks
+   // STATUS. Keep the saved cleanup and callbacks, but do not compete for it.
+   if (activeQrPaymentRef.current?.recoveryOnly) return;
    const deferredFinalization = readDeferredFiuuVtFinalization(deferredFinalizationKey);
    const storedCleanupOrderId = readDeferredFiuuVtNativeCleanup(nativeCleanupKey);
    if (storedCleanupOrderId && deferredFinalization
@@ -3390,6 +3393,8 @@ export function PaymentDialog({
  useEffect(() => {
   let cancelled = false;
   const resumeRelease = async () => {
+   // Viewing or checking an original QR is not a request to resume VOID release.
+   if (activeQrPaymentRef.current?.recoveryOnly) return;
    const deferredRelease = readDeferredFiuuVtCashierRelease(cashierReleaseKey);
    if (!deferredRelease) return;
    const matchingActivePayment = qrPayment?.integration === 'vt_app'
@@ -4419,6 +4424,9 @@ export function PaymentDialog({
   beginFiuuVtCallbackDrain(recovery.id);
   activeQrPaymentIdRef.current = recovery.id;
   activeQrPaymentRef.current = recovery;
+  // Do not inherit the cleanup UI's timer. Fiuu's server lease still governs STATUS.
+  vtOperationRetryAtRef.current = 0;
+  setCheckingQrStatus(false);
   vtSaleWatchdogStartedAtRef.current = 1;
   setBlockingVtPayment(original);
   setOriginalQrLookupNotice(null);

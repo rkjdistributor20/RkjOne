@@ -275,6 +275,20 @@ describe('Fiuu VT cashier flow', () => {
   expect(paymentDialog).toContain('Kembali ke troli semasa');
  });
 
+ it('does not dispatch a deferred cancellation or competing terminal cleanup from the original QR review', () => {
+  const cleanupStart = paymentDialog.indexOf('const retryDeferredCleanup = async () => {');
+  const cleanup = paymentDialog.slice(cleanupStart, paymentDialog.indexOf('void retryDeferredCleanup()', cleanupStart));
+  expect(cleanup).toMatch(/if \(activeQrPaymentRef\.current\?\.recoveryOnly\) return;[\s\S]*await drainAndReleaseDeferredFiuuVtNativeState\(orderId\)/);
+  const releaseStart = paymentDialog.indexOf('const resumeRelease = async () => {');
+  const release = paymentDialog.slice(releaseStart, paymentDialog.indexOf('void resumeRelease()', releaseStart));
+  expect(release).toMatch(/if \(activeQrPaymentRef\.current\?\.recoveryOnly\) return;[\s\S]*await resumeDeferredFiuuVtCancellationRelease/);
+  expect(release).not.toContain('removeDeferredFiuuVtCashierRelease');
+  const showStart = paymentDialog.indexOf('function showOriginalQr(');
+  const show = paymentDialog.slice(showStart, paymentDialog.indexOf('async function handleOriginalQrLookup()', showStart));
+  expect(show).toContain('vtOperationRetryAtRef.current = 0;');
+  expect(show).not.toMatch(/clearCart\(|launchFiuuVtSale|launchFiuuVtVoid/);
+ });
+
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {
   const start = paymentDialog.indexOf("if (response.next_action === 'AUTO_CONFIRMATION')");
   const end = paymentDialog.indexOf("if (response.payment.status === 'PAID')", start);
