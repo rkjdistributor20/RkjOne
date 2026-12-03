@@ -639,3 +639,13 @@ Existing saved Finance reports are labeled legacy unless they carry
 `MYT_LEDGER_V1`; deployment does not backfill them or modify any POS ledger row.
 Only an explicit Finance generation writes a report. Bank totals use the MYT
 banked day and a valid original collection/branch link.
+
+## Scoped OM kiosk dashboard
+
+`/dashboard` uses the authenticated caller's `read_om_kiosk_dashboard` RPC
+for active OM accounts with delegated AMs. The RPC derives the organization
+and AM assignments from server-managed records, never from the browser.
+Optional AM and branch filters must belong to that delegation. It returns
+only bounded MYT POS rollups, QR review attempt counts, current kiosk stock
+and current shift details. It does not expose payment credentials, payroll,
+write actions or an export endpoint.

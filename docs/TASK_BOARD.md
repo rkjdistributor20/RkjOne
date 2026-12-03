@@ -10,6 +10,11 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## Laporan operasi POS
 
+- Delegated OM kiosk dashboard: isolate the union of active branch grants
+  for explicitly assigned AMs. Use the MYT ledger and show kiosk balances,
+  pending stock operations and current POS shift members without granting
+  new write privileges or changing the Owner/Admin/AM report APIs.
+
 - POS Hari Ini and AM branch details show current kiosk stock and actual
   staff POS sessions on demand. A read-only close report links from POS
   after normal closure and from Laporan Operasi. No schema, payment, POS

@@ -79,6 +79,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { UserRole } from '@/types/enums';
 import type { RoleWorkflow } from '@/lib/dashboard/role-workflows';
 import { isDashboardRouteAllowed } from '@/lib/auth/route-access';
+import { readOmKioskDashboard, type OmDashboardQuery } from '@/lib/dashboard/om-kiosk-dashboard';
+import { OmKioskOperationsDashboard } from '@/components/dashboard/om-kiosk-operations-dashboard';
 
 function operationQuickActions(legalEntityCode?: string | null) {
  if (legalEntityCode === 'RKJ_MFG') {
@@ -300,13 +302,30 @@ async function OwnerOperationsPanels({
  />);
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: Promise<OmDashboardQuery> }) {
  const profile = await getCurrentProfile();
  if (!profile) {
  redirect('/login');
  }
 
  const supabase = await createClient();
+ if (profile.role === 'OPERATION_MANAGER') {
+ const delegated = await readOmKioskDashboard(supabase, await searchParams ?? {});
+ if (delegated.kind === 'ready') return (
+  <OmKioskOperationsDashboard data={delegated.data}
+   selectedManager={delegated.filters.p_am_id} selectedBranch={delegated.filters.p_branch_id} />
+ );
+ if (delegated.kind !== 'not_configured') return (
+  <ModuleLayout>
+   <DashboardAlert>
+    {delegated.kind === 'invalid' ? 'Penapis tidak sah. Pilih julat sehingga 31 hari MYT.'
+     : delegated.kind === 'outside_scope' ? 'Pilihan berada di luar skop OM.'
+     : 'Data operasi OM tidak dapat dimuatkan.'}{' '}
+    <Link className="underline" href="/dashboard">Tetapkan semula</Link>
+   </DashboardAlert>
+  </ModuleLayout>
+ );
+ }
  const scope = await resolveScopedBranches(supabase, profile);
  const isAreaManager = profile.role === 'AREA_MANAGER';
  const legalEntityCode = profile.legal_entity?.code ?? null;

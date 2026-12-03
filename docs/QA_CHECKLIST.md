@@ -21,6 +21,12 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
 
 ## Laporan operasi POS
 
+- For the delegated OM dashboard, run `supabase/tests/om_kiosk_dashboard_local.mjs`.
+  Check that AM lists sharing a branch do not double count sales, branch and AM
+  IDs from outside the assigned scope are denied by the RPC, and another OM
+  or AM cannot read the delegated panel. Zero stock and missing balances
+  must remain distinct. Verify live with a real OM session and no test sale.
+
 - Read an open branch and an existing closed shift. Cross-check stock
   units/freshness, MYT staff times, persisted close amounts and separate
   menu units, stock deductions, and late confirmations. Check denied
