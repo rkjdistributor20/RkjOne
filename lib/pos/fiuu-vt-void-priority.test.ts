@@ -14,6 +14,14 @@ const concurrencyTest = readFileSync(resolve(
  process.cwd(),
  'scripts/test-fiuu-vt-void-priority-concurrency.mjs',
 ), 'utf8').replace(/\r\n/g, '\n');
+const reviewLeaseMigration = readFileSync(resolve(
+ process.cwd(),
+ 'supabase/migrations/20261203205100_exclude_superseded_fiuu_vt_review_status_attempts.sql',
+), 'utf8').replace(/\r\n/g, '\n');
+const reviewLeaseDefinition = readFileSync(resolve(
+ process.cwd(),
+ 'supabase/migrations/20261122160000_recover_detached_fiuu_vt_status.sql',
+), 'utf8').replace(/\r\n/g, '\n');
 
 const wrapperStart = migration.indexOf(
  'CREATE OR REPLACE FUNCTION public.claim_pos_fiuu_vt_launch_lease(',
@@ -28,6 +36,19 @@ const supersedeEnd = wrapper.indexOf('GET DIAGNOSTICS v_superseded_status_count'
 const supersede = wrapper.slice(supersedeStart, supersedeEnd);
 
 describe('Fiuu VT explicit VOID priority migration', () => {
+ it('keeps superseded callback identities terminal when renewing an expired review STATUS', () => {
+  const pick = reviewLeaseMigration.match(/v_pick constant text := replace\(\$old\$([\s\S]*?)\$old\$/)?.[1];
+  const renew = reviewLeaseMigration.match(/v_renew constant text := replace\(\$old\$([\s\S]*?)\$old\$/)?.[1];
+  if (!pick || !renew) throw new Error('Replacement no longer identifies both review STATUS statements');
+  expect(reviewLeaseDefinition.split(pick)).toHaveLength(2);
+  expect(reviewLeaseDefinition.split(renew)).toHaveLength(2);
+  expect(reviewLeaseMigration).toContain('chr(13) || chr(10), chr(10)');
+  expect(reviewLeaseMigration).toContain("'    AND superseded_at IS NULL' || chr(10) || '    AND result_fingerprint IS NULL'");
+  expect(reviewLeaseMigration).toContain("'      AND superseded_at IS NULL' || chr(10) || '      AND result_fingerprint IS NULL'");
+  expect(reviewLeaseDefinition).toContain("'reason', 'STATUS_CALLBACK_IDENTITY_RENEWED'");
+  expect(reviewLeaseMigration).not.toMatch(/DELETE FROM|DROP CONSTRAINT|SET superseded_at/i);
+ });
+
  it('relaxes uniqueness only for an explicitly superseded STATUS identity', () => {
   expect(migration).toContain('superseded_at TIMESTAMPTZ');
   expect(migration).toContain('superseded_by_attempt_id UUID');
