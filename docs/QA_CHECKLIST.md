@@ -9,6 +9,16 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   new SALE or clear the new cart, and is unavailable for mismatched device,
   cashier/shift or mixed tenders. A timer expiry remains an unresolved status.
 
+## Menu Pelbagai
+
+- For Pelbagai → Roti Kaya (Kosong), run the disposable PostgreSQL fixture
+  `supabase/tests/roti_kaya_kosong_local.mjs`. Confirm RM2 uses 1 loaf piece
+  and 1 Plastic S; RM5 uses 3 pieces and 1 Plastic M per set; RM35 uses
+  20 pieces and no plastic, only with the verified factory pack conversion.
+  Replaying the same sale must not add a receipt or deduction, and combining
+  variants must check their total shared stock. Verify production activation
+  by reading the catalog; do not make a production payment.
+
 ## Laporan operasi POS
 
 - Read an open branch and an existing closed shift. Cross-check stock

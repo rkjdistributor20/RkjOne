@@ -1,11 +1,14 @@
 /**
- * Menu Pelbagai POS - spesifikasi rasmi RKJ (9 jenis - 21 SKU).
+ * Menu Pelbagai POS - definisi kumpulan untuk SKU aktif daripada katalog.
  * BOM tolakan stok: roti kiosk, kaya, butter dan plastik pembungkusan.
  */
 
 export const PELBAGAI_SKUS = [
   'PLG-KBS-3',
   'PLG-KBS-1',
+  'PLG-RKK-1',
+  'PLG-RKK-3',
+  'PLG-RKK-BAG',
   'PLG-SCKB-111',
   'PLG-SCKB-211',
   'PLG-SCKB-212',
@@ -43,7 +46,7 @@ export interface PelbagaiVariantDef {
 
 export interface PelbagaiMenuGroupDef {
   id: string;
-  number: number;
+  number: number | '1A';
   title: string;
   stockNote: string;
   variants: PelbagaiVariantDef[];
@@ -73,6 +76,41 @@ export const PELBAGAI_MENU_GROUPS: PelbagaiMenuGroupDef[] = [
         sortOrder: 51,
         contents: '1 pcs Roti Kaya (Butter Sahaja)',
         deductNote: 'Tolak 1 Roti Kaya, 4g butter, 1 plastik S',
+      },
+    ],
+  },
+  {
+    id: 'roti-kaya-kosong',
+    number: '1A',
+    title: 'Roti Kaya (Kosong)',
+    stockNote: 'Tolak stok Roti Kaya. Plastik S/M untuk jualan keping; 1 beg menggunakan plastik kilang.',
+    variants: [
+      {
+        sku: 'PLG-RKK-1',
+        label: '1 keping',
+        price: 2,
+        saleUnit: 'Pcs',
+        sortOrder: 71,
+        contents: '1 keping Roti Kaya (Kosong)',
+        deductNote: 'Tolak 1 keping Roti Kaya dan 1 Plastic S',
+      },
+      {
+        sku: 'PLG-RKK-3',
+        label: '3 keping',
+        price: 5,
+        saleUnit: 'Set',
+        sortOrder: 72,
+        contents: '3 keping Roti Kaya (Kosong)',
+        deductNote: 'Tolak 3 keping Roti Kaya dan 1 Plastic M',
+      },
+      {
+        sku: 'PLG-RKK-BAG',
+        label: '1 beg',
+        price: 35,
+        saleUnit: 'Bag',
+        sortOrder: 73,
+        contents: '1 beg Roti Kaya (Kosong)',
+        deductNote: 'Tolak 20 keping Roti Kaya; tiada potongan plastik',
       },
     ],
   },

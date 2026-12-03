@@ -9,6 +9,7 @@ import {
 import type { Product } from '@/types/database';
 import { formatRM } from '@/lib/pos/utils';
 import { Badge } from '@/components/ui/badge';
+import { useLanguage } from '@/components/i18n/language-provider';
 import { cn } from '@/lib/utils';
 
 function StockBadge({ status, available }: { status?: string; available?: number }) {
@@ -55,6 +56,7 @@ export function PelbagaiProductGrid({
  shiftOpen,
  onAdd,
 }: PelbagaiProductGridProps) {
+ const { locale } = useLanguage();
  const bySku = useMemo(() => {
  const map = new Map<string, Product>();
  for (const p of sortPelbagaiProducts(products)) {
@@ -62,6 +64,14 @@ export function PelbagaiProductGrid({
  }
  return map;
  }, [products]);
+ const visibleGroups = PELBAGAI_MENU_GROUPS.flatMap((group) => {
+ const variantsWithProduct = group.variants.flatMap((variant) => {
+ const product = bySku.get(variant.sku);
+ return product ? [{ variant, product }] : [];
+ });
+ return variantsWithProduct.length ? [{ group, variantsWithProduct }] : [];
+ });
+ const variantCount = visibleGroups.reduce((count, { variantsWithProduct }) => count + variantsWithProduct.length, 0);
 
  return (
  <div className="space-y-4">
@@ -71,17 +81,13 @@ export function PelbagaiProductGrid({
  <p className="text-sm font-bold text-violet-950">Stok Pelbagai</p>
  </div>
  <p className="mt-1 text-xs text-violet-900/80">
- 9 jenis - 21 varian - stok roti ditolak automatik ikut kandungan set
+ {locale === 'en'
+ ? `${visibleGroups.length} types - ${variantCount} variants - bread stock is deducted automatically`
+ : `${visibleGroups.length} jenis - ${variantCount} varian - stok roti ditolak automatik ikut kandungan set`}
  </p>
  </div>
 
- {PELBAGAI_MENU_GROUPS.map((group) => {
- const variantsWithProduct = group.variants.map((v) => ({ variant: v, product: bySku.get(v.sku) })).filter((row): row is { variant: (typeof group.variants)[0]; product: Product } =>
- row.product != null);
-
- if (variantsWithProduct.length === 0) return null;
-
- return (
+ {visibleGroups.map(({ group, variantsWithProduct }) => (
  <section
  key={group.id}
  className="rounded-xl border border-violet-100 bg-background p-3 shadow-sm"
@@ -137,7 +143,7 @@ export function PelbagaiProductGrid({
  </button>);
  })}
  </div>
- </section>);
- })}
+ </section>
+ ))}
  </div>);
 }
