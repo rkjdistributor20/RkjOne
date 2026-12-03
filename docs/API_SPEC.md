@@ -66,6 +66,16 @@ across days. No report endpoint performs a payment or finance mutation.
 - AM operational report and export paths enforce current branch grants; the
   stock and transfer routes enforce branch rights by posting side. Online
   manual QR and offline cash post through separate registered-device RPCs.
+- `PATCH /api/settings/staff/:id` with `branch_id` uses the service-only
+  `update_staff_branch_placement` transaction. It verifies the active actor and
+  organization, checks both AM branch grants, and applies the HR assignment
+  and the linked STAFF profile together. A stale or inconsistent placement or
+  active cashier handover returns a conflict without saving either record.
+  The response distinguishes an aligned profile from an unlinked or inactive
+  POS account. Each actual move is audited with source, destination, actor and
+  effective time (MYT); a repeat save at the same destination is not a new move.
+  Transfers neither move historical shifts/payments nor grant a roster slot
+  or waive the configured POS new-shift gate.
 
 The AM follow-up adds a mandatory `Idempotency-Key` UUID on direct AM stock
 receipts and adjustments; repeating the same operation returns its existing

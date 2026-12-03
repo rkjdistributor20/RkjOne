@@ -11550,6 +11550,17 @@ export type Database = {
         Args: { p_actor_id: string; p_device_id: string; p_enrollment_generation: number; p_branch_id: string; p_opening_cash: number; p_staff_id?: string }
         Returns: Json
       }
+      update_staff_branch_placement: {
+        Args: {
+          p_actor_id: string
+          p_staff_id: string
+          p_expected_branch_id: string | null
+          p_expected_profile_id: string | null
+          p_destination_branch_id: string | null
+          p_changes: Json
+        }
+        Returns: Json
+      }
       process_registered_pos_cash_sale: {
         Args: { p_actor_id: string; p_device_id: string; p_enrollment_generation: number; p_shift_id: string; p_branch_id: string; p_sale: Json }
         Returns: Json

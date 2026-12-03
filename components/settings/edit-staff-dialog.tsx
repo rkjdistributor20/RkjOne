@@ -202,7 +202,13 @@ export function EditStaffDialog({
  setPortalPassword(res.portal.portal_password);
  setHasPortal(true);
  }
- toast.success('Maklumat staf dikemaskini');
+ if (res.placement?.changed && res.placement.pos_state !== 'PROFILE_ALIGNED') {
+  toast.warning(res.placement.pos_state === 'PROFILE_UNLINKED'
+   ? 'Penempatan HR disimpan. Akaun log masuk belum dipautkan; POS belum sedia.'
+   : 'Penempatan HR disimpan. Akses POS belum aktif.');
+ } else {
+  toast.success('Maklumat staf dikemaskini');
+ }
  onOpenChange(false);
  await onSuccess();
  } catch (err) {

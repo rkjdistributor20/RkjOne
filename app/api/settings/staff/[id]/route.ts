@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { callRpc } from '@/lib/supabase/rpc';
+import type { Json } from '@/types/database';
 import { getCurrentProfile } from '@/lib/auth/session';
 import {
  assertBranchInPersonnelScope,
@@ -168,13 +171,15 @@ export async function PATCH(
 
  const profile = assertCanManagePersonnel(await getCurrentProfile());
  const { id } = await params;
- const body = await request.json();
+ const body = await request.json().catch(() => null);
+ if (!body || typeof body !== 'object' || Array.isArray(body)) {
+  throw new StaffValidationError('Butiran kemas kini staf tidak sah.');
+ }
  const supabase = await createClient();
- const service = await createServiceClient();
 
  await assertStaffTargetInScope(supabase, profile, id);
 
- const { data: existing } = await supabase.from('staff').select('id, staff_code, profile_id, branch_id, region_id, worker_type, full_name, legal_entity_id, legal_entity:legal_entities(code)').eq('id', id).single();
+ const { data: existing } = await supabase.from('staff').select('id, staff_code, profile_id, branch_id, region_id, worker_type, full_name, legal_entity_id, legal_entity:legal_entities(code)').eq('id', id).eq('organization_id', profile.organization_id).single();
 
  const existingRow = existing as {
  id: string;
@@ -209,21 +214,16 @@ export async function PATCH(
  body.legal_entity_code);
  }
 
- if (body.branch_id !== undefined) {
- const branchId = body.branch_id
- ? await assertBranchInPersonnelScope(
- supabase,
- profile,
- body.branch_id)
- : null;
- if (branchId) {
- updates.branch_id = branchId;
- const { data: branch } = await supabase.from('branches').select('region_id').eq('id', branchId).maybeSingle();
- updates.region_id = (branch as { region_id: string } | null)?.region_id;
- } else {
- updates.branch_id = null;
- updates.region_id = null;
- }
+ const editsPlacement = Object.hasOwn(body, 'branch_id');
+ let destinationBranchId: string | null = null;
+ if (editsPlacement) {
+  if (body.branch_id !== null && (typeof body.branch_id !== 'string' || !body.branch_id.trim())) {
+   throw new StaffValidationError('Cawangan destinasi tidak sah.');
+  }
+  if (body.create_portal_account) {
+   throw new StaffValidationError('Simpan penempatan dahulu sebelum mencipta akaun log masuk.');
+  }
+  destinationBranchId = await assertBranchInPersonnelScope(supabase, profile, body.branch_id);
  }
 
  const workerType = (body.worker_type ?? existingRow.worker_type) as 'LOCAL' | 'FOREIGN';
@@ -257,16 +257,37 @@ export async function PATCH(
  updates.shifts_per_week = pay.shifts_per_week;
  }
 
+ if (editsPlacement) {
+  const { data, error } = await callRpc(createAdminClient(), 'update_staff_branch_placement', {
+   p_actor_id: profile.id,
+   p_staff_id: id,
+   p_expected_branch_id: existingRow.branch_id,
+   p_expected_profile_id: existingRow.profile_id,
+   p_destination_branch_id: destinationBranchId,
+   p_changes: updates as Json,
+  });
+  if (error) {
+   const status = error.code === '42501' ? 403
+    : ['40001','40P01','23514','55P03'].includes(error.code) ? 409
+    : ['22023','22P02','23502'].includes(error.code) ? 400 : 503;
+   const message = status === 503 ? 'Penempatan staf belum dapat disahkan. Semak semula rekod sebelum mencuba.' : error.message;
+   return NextResponse.json({ error: message }, { status });
+  }
+  if (!data?.staff || !data.placement) {
+   return NextResponse.json({ error: 'Penempatan staf belum dapat disahkan. Semak semula rekod sebelum mencuba.' }, { status: 503 });
+  }
+  return NextResponse.json(data);
+ }
+
+ const service = await createServiceClient();
  const { data: staff, error } = await (supabase as SupabaseClient).from('staff').update(updates).eq('id', id).select(
  'id, staff_code, full_name, status, branch_id, worker_type, weekly_amount, monthly_amount, shift_hours, shifts_per_week, profile_id').single();
 
  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
- if (existingRow.profile_id && (updates.full_name || Object.prototype.hasOwnProperty.call(updates, 'branch_id') || Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id'))) {
+ if (existingRow.profile_id && (updates.full_name || Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id'))) {
  const profileUpdates: Record<string, unknown> = {};
  if (updates.full_name) profileUpdates.full_name = updates.full_name;
- if (Object.prototype.hasOwnProperty.call(updates, 'branch_id')) profileUpdates.branch_id = updates.branch_id;
- if (Object.prototype.hasOwnProperty.call(updates, 'region_id')) profileUpdates.region_id = updates.region_id;
  if (Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id')) profileUpdates.legal_entity_id = updates.legal_entity_id;
  await (service as SupabaseClient).from('profiles').update(profileUpdates).eq('id', existingRow.profile_id);
  }
@@ -283,12 +304,8 @@ export async function PATCH(
  staffId: id,
  staffCode: existingRow.staff_code,
  fullName: (updates.full_name as string) ?? existingRow.full_name,
- branchId: Object.prototype.hasOwnProperty.call(updates, 'branch_id')
- ? (updates.branch_id as string | null)
- : existingRow.branch_id,
- regionId: Object.prototype.hasOwnProperty.call(updates, 'region_id')
- ? (updates.region_id as string | null)
- : existingRow.region_id,
+ branchId: existingRow.branch_id,
+ regionId: existingRow.region_id,
  organizationId: profile.organization_id,
  legalEntityId,
  createdBy: profile.id,

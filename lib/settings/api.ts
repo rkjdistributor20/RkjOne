@@ -376,6 +376,11 @@ export async function updateStaffMember(
   return fetchJson<{
     staff: unknown;
     portal?: { login_email: string; portal_password: string };
+    placement?: {
+      changed: boolean;
+      pos_state: 'PROFILE_ALIGNED' | 'PROFILE_UNLINKED' | 'POS_NOT_ACTIVE';
+      effective_at: string | null;
+    };
   }>(`/api/settings/staff/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),

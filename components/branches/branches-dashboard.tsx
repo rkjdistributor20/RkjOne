@@ -1763,11 +1763,16 @@ function StaffEditDialog({
 
  setSaving(true);
  try {
- await updateStaffMember(staff.id, {
+ const result = await updateStaffMember(staff.id, {
  full_name: fullName.trim(),
  status,
  branch_id: safeBranchId,
  });
+ if (result.placement?.changed && result.placement.pos_state !== 'PROFILE_ALIGNED') {
+  toast.warning(result.placement.pos_state === 'PROFILE_UNLINKED'
+   ? 'Penempatan HR disimpan. Akaun log masuk belum dipautkan; POS belum sedia.'
+   : 'Penempatan HR disimpan. Akses POS belum aktif.');
+ }
  onOpenChange(false);
  onSaved();
  } catch (err) {
@@ -1827,7 +1832,7 @@ function StaffEditDialog({
  </div>
  <div className="flex items-center gap-2 rounded-xl border bg-amber-50/40 p-3 text-sm text-muted-foreground">
  <MoveRight className="h-4 w-4 text-amber-700" />
- Jika staf dipindahkan, dashboard staf dan syif akan ikut cawangan baru secara automatik selepas rekod disimpan.
+ Pindahan rasmi menyelaraskan penempatan HR dan profil POS. AM masih perlu menerbitkan jadual di cawangan baharu. Sejarah syif tidak dipindahkan.
  </div>
  </div>
  ) : null}

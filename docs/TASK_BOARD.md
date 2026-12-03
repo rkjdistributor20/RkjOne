@@ -27,6 +27,11 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## AM operations matrix
 
+- Review: branch staff placement now saves HR and POS profile updates in one
+  transaction with a before/after audit. Staging rollback rehearsal passed.
+  Production rollout and targeted repair of older placements remain separate;
+  verify the account owner, approved assignment and cashier handover first.
+
 - Admin sets exact branch grants; pinned existing Admin-selected territories are
   only a migration starting point. Role changes clear AM scope.
 - Scoped stock receipts, audit adjustments, count/recount decisions and

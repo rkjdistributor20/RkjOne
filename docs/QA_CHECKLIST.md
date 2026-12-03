@@ -30,6 +30,15 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
 
 ## AM operations matrix
 
+- [x] Staff placement: staging rollback rehearsal verified AM destination
+  denial, rollback after a forced profile-write failure, active shift and
+  unreleased payment protection, a single audit event on retry, and branch
+  access at the destination without bypassing its published-roster gate.
+  Fixtures in `supabase/tests/staff_branch_placement.sql` are synthetic.
+- [ ] After production release verify a confirmed transfer using the actual
+  cashier account on the destination's official tablet. Do not open/close a
+  shift or generate a QR merely to verify placement.
+
 - Use disposable SQL fixtures for AM stock, transfers, roster and operational
   reports. Validate withdrawn and cross-tenant grants, overnight MYT cutoffs,
   intervening stock movement, transfer replay, and receipt/QR separation.
