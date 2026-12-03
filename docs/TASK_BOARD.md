@@ -27,6 +27,11 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## AM operations matrix
 
+- Review: verified name-only edits now synchronize HR and POS profiles
+  atomically. Onboarding refuses to reuse an existing login. Staging
+  passed; production release and individual account setup for replacements
+  remain separate. Do not attach a new person to an employee's historical ID.
+
 - Review: branch staff placement now saves HR and POS profile updates in one
   transaction with a before/after audit. Staging rollback rehearsal passed.
   Production rollout and targeted repair of older placements remain separate;

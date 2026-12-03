@@ -129,7 +129,7 @@ export async function GET(
 
  const [credentials, profileMeta] = await Promise.all([
  loadStaffPortalCredentials(service, id),
- loadStaffProfileMeta(service, staffRow.profile_id),
+ loadStaffProfileMeta(service, staffRow.profile_id, profile.organization_id),
  ]);
 
  return NextResponse.json({
@@ -145,6 +145,7 @@ export async function GET(
   : null,
  login: profileMeta
  ? {
+ full_name: profileMeta.full_name,
  must_change_password: profileMeta.must_change_password,
  last_login_at: profileMeta.last_login_at,
  status: profileMeta.status,
@@ -196,10 +197,30 @@ export async function PATCH(
  if (!existingRow) {
  return NextResponse.json({ error: 'Staf tidak dijumpai' }, { status: 404 });
  }
+ if (body.create_portal_account && existingRow.profile_id) {
+  return NextResponse.json({ error: 'Rekod ini sudah mempunyai akaun log masuk. Rujuk HQ; akaun sedia ada tidak akan diganti.' }, { status: 409 });
+ }
 
  const updates: Record<string, unknown> = {};
 
- if (body.full_name != null) updates.full_name = String(body.full_name).trim();
+ let requestedName: string | null = null;
+ if (Object.hasOwn(body, 'full_name')) {
+  if (typeof body.full_name !== 'string' || body.full_name.trim().length < 2 || body.full_name.trim().length > 160) {
+   throw new StaffValidationError('Nama staf mesti mengandungi antara 2 hingga 160 aksara.');
+  }
+  requestedName = body.full_name.trim();
+ }
+ const nameCorrection = requestedName !== null && (
+  requestedName !== existingRow.full_name.trim() || body.confirm_same_person_name === true
+ );
+ if (nameCorrection && body.confirm_same_person_name !== true) {
+  return NextResponse.json({
+   error: 'Sahkan nama ini milik orang yang sama. Untuk staf pengganti, daftar akaun individu baharu melalui HQ.',
+  }, { status: 409 });
+ }
+ if (nameCorrection && body.expected_current_name !== undefined && body.expected_current_name !== existingRow.full_name) {
+  return NextResponse.json({ error: 'Nama dalam rekod sudah berubah. Muat semula sebelum menyimpan.' }, { status: 409 });
+ }
  if (body.status != null) updates.status = body.status;
  if (body.remarks != null) updates.remarks = body.remarks;
  if (body.on_hold != null) updates.on_hold = Boolean(body.on_hold);
@@ -224,6 +245,9 @@ export async function PATCH(
    throw new StaffValidationError('Simpan penempatan dahulu sebelum mencipta akaun log masuk.');
   }
   destinationBranchId = await assertBranchInPersonnelScope(supabase, profile, body.branch_id);
+ }
+ if (nameCorrection && (body.create_portal_account || (editsPlacement && destinationBranchId !== existingRow.branch_id))) {
+  throw new StaffValidationError('Simpan pembetulan nama dan pindahan cawangan atau penciptaan akaun secara berasingan.');
  }
 
  const workerType = (body.worker_type ?? existingRow.worker_type) as 'LOCAL' | 'FOREIGN';
@@ -257,6 +281,31 @@ export async function PATCH(
  updates.shifts_per_week = pay.shifts_per_week;
  }
 
+ if (nameCorrection && requestedName !== null) {
+  const { data, error } = await callRpc(createAdminClient(), 'update_staff_verified_display_name', {
+   p_actor_id: profile.id,
+   p_staff_id: existingRow.id,
+   p_expected_branch_id: existingRow.branch_id,
+   p_expected_profile_id: existingRow.profile_id,
+   p_expected_name: existingRow.full_name,
+   p_name: requestedName,
+   p_same_person_confirmed: true,
+   p_other_changes: updates as Json,
+  });
+  if (error) {
+   const status = error.code === '42501' ? 403
+    : ['40001','40P01','23514','55P03'].includes(error.code) ? 409
+    : ['22023','22P02','23502'].includes(error.code) ? 400 : 503;
+   const message = status === 503 ? 'Pembetulan nama belum dapat disahkan. Semak rekod sebelum mencuba lagi.' : error.message;
+   return NextResponse.json({ error: message }, { status });
+  }
+  if (data?.staff?.full_name !== requestedName || !data.name_correction
+    || (existingRow.profile_id && data.name_correction.linked_profile_synced !== true)) {
+   return NextResponse.json({ error: 'Penyelarasan nama belum dapat disahkan.' }, { status: 503 });
+  }
+  return NextResponse.json(data);
+ }
+
  if (editsPlacement) {
   const { data, error } = await callRpc(createAdminClient(), 'update_staff_branch_placement', {
    p_actor_id: profile.id,
@@ -285,9 +334,8 @@ export async function PATCH(
 
  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
- if (existingRow.profile_id && (updates.full_name || Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id'))) {
+ if (existingRow.profile_id && Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id')) {
  const profileUpdates: Record<string, unknown> = {};
- if (updates.full_name) profileUpdates.full_name = updates.full_name;
  if (Object.prototype.hasOwnProperty.call(updates, 'legal_entity_id')) profileUpdates.legal_entity_id = updates.legal_entity_id;
  await (service as SupabaseClient).from('profiles').update(profileUpdates).eq('id', existingRow.profile_id);
  }
@@ -300,10 +348,10 @@ export async function PATCH(
  existingRow.legal_entity_id ??
  (await resolveLegalEntityId(supabase, profile.organization_id, undefined));
 
- const created = await provisionStaffPortalAccount(service, {
+ const created = await provisionStaffPortalAccount(createAdminClient(), {
  staffId: id,
  staffCode: existingRow.staff_code,
- fullName: (updates.full_name as string) ?? existingRow.full_name,
+ fullName: existingRow.full_name,
  branchId: existingRow.branch_id,
  regionId: existingRow.region_id,
  organizationId: profile.organization_id,

@@ -1736,16 +1736,19 @@ function StaffEditDialog({
  onSaved: () => void;
 }) {
  const [fullName, setFullName] = useState('');
+ const [samePersonVerified, setSamePersonVerified] = useState(false);
  const [status, setStatus] = useState('ACTIVE');
  const [branchId, setBranchId] = useState('');
  const [saving, setSaving] = useState(false);
  const branchOptionValues = useMemo(() => branchOptions.map((branch) => branch.id), [branchOptions]);
  const safeBranchId = boundSelectValue(branchId, branchOptionValues) ?? '';
  const selectedBranchOption = branchOptions.find((branch) => branch.id === safeBranchId) ?? null;
+ const nameEdited = staff !== null && fullName.trim() !== staff.full_name.trim();
 
  useEffect(() => {
  if (!open || !staff) return;
  setFullName(staff.full_name);
+ setSamePersonVerified(false);
  setStatus(staff.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE');
  setBranchId(staff.branch_id ?? branchOptions[0]?.id ?? '');
  }, [branchOptions, open, staff]);
@@ -1756,6 +1759,10 @@ function StaffEditDialog({
  toast.error('Nama staf wajib diisi');
  return;
  }
+ if (nameEdited && !samePersonVerified) {
+  toast.error('Sahkan orang yang sama. Staf pengganti perlu didaftarkan menggunakan akaun baharu.');
+  return;
+ }
  if (!safeBranchId) {
  toast.error('Pilih cawangan staf');
  return;
@@ -1764,11 +1771,17 @@ function StaffEditDialog({
  setSaving(true);
  try {
  const result = await updateStaffMember(staff.id, {
- full_name: fullName.trim(),
+ ...(nameEdited ? {
+  full_name: fullName.trim(),
+  confirm_same_person_name: samePersonVerified,
+  expected_current_name: staff.full_name,
+ } : {}),
  status,
  branch_id: safeBranchId,
  });
- if (result.placement?.changed && result.placement.pos_state !== 'PROFILE_ALIGNED') {
+ if (result.name_correction && !result.name_correction.linked_profile_synced) {
+  toast.warning('Nama HR disimpan. Tiada akaun POS yang dipautkan.');
+ } else if (result.placement?.changed && result.placement.pos_state !== 'PROFILE_ALIGNED') {
   toast.warning(result.placement.pos_state === 'PROFILE_UNLINKED'
    ? 'Penempatan HR disimpan. Akaun log masuk belum dipautkan; POS belum sedia.'
    : 'Penempatan HR disimpan. Akses POS belum aktif.');
@@ -1798,7 +1811,16 @@ function StaffEditDialog({
  </div>
  <div className="space-y-2">
  <Label>Nama Staf</Label>
- <Input value={fullName} onChange={(event) => setFullName(event.target.value)} />
+ <Input value={fullName} onChange={(event) => {
+  setFullName(event.target.value);
+  setSamePersonVerified(false);
+ }} />
+ {nameEdited && (
+  <label className="flex items-start gap-2 rounded-md border p-2 text-xs">
+   <input type="checkbox" checked={samePersonVerified} onChange={(event) => setSamePersonVerified(event.target.checked)} />
+   Saya telah mengesahkan nama ini untuk orang yang sama, bukan untuk staf pengganti. Jangan guna semula akaun orang lama.
+  </label>
+ )}
  </div>
  <div className="grid gap-4 md:grid-cols-2">
  <div className="space-y-2">

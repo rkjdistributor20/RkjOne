@@ -84,6 +84,15 @@ across days. No report endpoint performs a payment or finance mutation.
   effective time (MYT); a repeat save at the same destination is not a new move.
   Transfers neither move historical shifts/payments nor grant a roster slot
   or waive the configured POS new-shift gate.
+- A real name change (including a name-only PATCH) requires
+  `confirm_same_person_name: true`. The optional `expected_current_name` is
+  checked against the open edit form's original value. The service-only
+  name correction transaction validates the linked Auth account and atomically
+  updates both current names with an audit event. Existing HR/profile identity
+  mismatches require HQ verification; changes to assignment or account
+  provisioning are separate. Historical shift names are not rewritten.
+- A replacement is a new staff record with a new code and login. Onboarding
+  fails on an account collision and never resets or reassigns a prior login.
 
 The AM follow-up adds a mandatory `Idempotency-Key` UUID on direct AM stock
 receipts and adjustments; repeating the same operation returns its existing

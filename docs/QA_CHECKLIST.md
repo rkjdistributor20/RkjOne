@@ -30,6 +30,14 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
 
 ## AM operations matrix
 
+- [x] Staff name staging rehearsal: a rejected profile write rolls back the
+  name-only HR change; an unconfirmed replacement and an out-of-scope AM
+  are denied. A confirmed correction retains Auth and historical shift
+  identity; repeat save adds no duplicate audit. Run the rollback-only
+  fixture in `supabase/tests/staff_verified_display_name.sql`.
+- [ ] Before live release record the recovery point; validate displayed name
+  through the staff member's own tablet session without opening a test shift.
+
 - [x] Staff placement: staging rollback rehearsal verified AM destination
   denial, rollback after a forced profile-write failure, active shift and
   unreleased payment protection, a single audit event on retry, and branch

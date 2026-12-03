@@ -70,6 +70,9 @@ export function EditStaffDialog({
 
  const [staffCode, setStaffCode] = useState('');
  const [fullName, setFullName] = useState('');
+ const [originalName, setOriginalName] = useState('');
+ const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
+ const [samePersonVerified, setSamePersonVerified] = useState(false);
  const [branchId, setBranchId] = useState('');
  const [legalEntityCode, setLegalEntityCode] = useState<LegalEntityCode>(
  DEFAULT_SALES_LEGAL_ENTITY_CODE);
@@ -94,6 +97,8 @@ export function EditStaffDialog({
  const branchSelectValues = useMemo(() => branches.map((branch) => branch.id), [branches]);
  const useRkjDefaultPay = legalEntityCode === DEFAULT_SALES_LEGAL_ENTITY_CODE;
  const isKioskEmployer = useRkjDefaultPay;
+ const nameEdited = fullName.trim() !== originalName.trim();
+ const profileNameDiffers = profileDisplayName !== null && profileDisplayName.trim() !== originalName.trim();
  const safeBranchId = isKioskEmployer
  ? boundSelectValue(branchId, branchSelectValues) ?? ''
  : COMPANY_HQ_BRANCH_VALUE;
@@ -106,12 +111,15 @@ export function EditStaffDialog({
  if (!open || !staffId) return;
 
  setLoading(true);
+ setSamePersonVerified(false);
  Promise.all([fetchStaffDetail(staffId), fetchPayrollRules()]).then(([detail, rulesRes]) => {
  const s = detail.staff;
  const entityCode =
  (s.legal_entity?.code as LegalEntityCode | undefined) ?? DEFAULT_SALES_LEGAL_ENTITY_CODE;
  setStaffCode(s.staff_code);
  setFullName(s.full_name);
+ setOriginalName(s.full_name);
+ setProfileDisplayName(detail.login?.full_name ?? null);
  setBranchId(entityCode === DEFAULT_SALES_LEGAL_ENTITY_CODE ? s.branch_id ?? '' : COMPANY_HQ_BRANCH_VALUE);
  setLegalEntityCode(entityCode);
  setStatus(s.status);
@@ -146,6 +154,10 @@ export function EditStaffDialog({
 
  async function handleSave() {
  if (!staffId) return;
+ if (nameEdited && !samePersonVerified) {
+  toast.error('Sahkan orang yang sama. Staf pengganti perlu didaftarkan menggunakan akaun baharu.');
+  return;
+ }
  const monthly = Number(monthlyAmount);
  const weekly = Number(weeklyAmount);
 
@@ -170,7 +182,11 @@ export function EditStaffDialog({
  setSaving(true);
  try {
  const payload: Record<string, unknown> = {
- full_name: fullName.trim(),
+ ...(nameEdited || (profileNameDiffers && samePersonVerified) ? {
+  full_name: fullName.trim(),
+  confirm_same_person_name: samePersonVerified,
+  expected_current_name: originalName,
+ } : {}),
  branch_id: safeBranchId === COMPANY_HQ_BRANCH_VALUE ? null : safeBranchId,
  legal_entity_code: legalEntityCode,
  status,
@@ -202,7 +218,9 @@ export function EditStaffDialog({
  setPortalPassword(res.portal.portal_password);
  setHasPortal(true);
  }
- if (res.placement?.changed && res.placement.pos_state !== 'PROFILE_ALIGNED') {
+ if (res.name_correction && !res.name_correction.linked_profile_synced) {
+  toast.warning('Nama HR disimpan. Tiada akaun POS yang dipautkan.');
+ } else if (res.placement?.changed && res.placement.pos_state !== 'PROFILE_ALIGNED') {
   toast.warning(res.placement.pos_state === 'PROFILE_UNLINKED'
    ? 'Penempatan HR disimpan. Akaun log masuk belum dipautkan; POS belum sedia.'
    : 'Penempatan HR disimpan. Akses POS belum aktif.');
@@ -335,7 +353,17 @@ export function EditStaffDialog({
  </div>
  <div className="space-y-1.5 sm:col-span-2">
  <Label>Nama Penuh</Label>
- <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+ <Input value={fullName} onChange={(e) => {
+  setFullName(e.target.value);
+  setSamePersonVerified(false);
+ }} />
+ {profileNameDiffers && <p className="text-xs text-amber-700">Nama pada profil POS berbeza. Minta HQ semak pemilik akaun sebelum diselaraskan.</p>}
+ {(nameEdited || profileNameDiffers) && (
+  <label className="flex items-start gap-2 rounded-md border p-2 text-xs">
+   <input type="checkbox" checked={samePersonVerified} onChange={(e) => setSamePersonVerified(e.target.checked)} />
+   Saya telah mengesahkan nama ini untuk orang yang sama, bukan untuk staf pengganti. Staf pengganti memerlukan rekod dan akaun individu baharu.
+  </label>
+ )}
  </div>
  {isKioskEmployer ? (
  <div className="space-y-1.5 sm:col-span-2">

@@ -14,20 +14,6 @@ export function generateStaffPortalPassword(staffCode: string): string {
  return generateTemporaryPassword(`Rkj${code || 'Staff'}`);
 }
 
-async function findAuthUserByEmail(service: SupabaseClient, email: string) {
- const target = email.toLowerCase();
- let page = 1;
- while (page <= 20) {
- const { data, error } = await service.auth.admin.listUsers({ page, perPage: 200 });
- if (error) throw error;
- const hit = data.users.find((u) => u.email?.toLowerCase() === target);
- if (hit) return hit;
- if (data.users.length < 200) break;
- page += 1;
- }
- return null;
-}
-
 type ProvisionInput = {
  staffId: string;
  staffCode: string;
@@ -74,23 +60,8 @@ export async function provisionStaffPortalAccount(
  },
  };
 
- const existing = await findAuthUserByEmail(service, email);
-
- let userId: string;
-
- if (existing) {
- const { error } = await service.auth.admin.updateUserById(existing.id, {
- password,
- email_confirm: true,
- user_metadata: {
- full_name: input.fullName,
- role,
- employee_code: input.staffCode,
- },
- });
- if (error) throw new Error(error.message);
- userId = existing.id;
- } else {
+ // Onboarding is not a password reset or account reassignment. If this
+ // address already exists, stop without touching the previous account.
  const { data: authData, error: authErr } = await service.auth.admin.createUser({
  email,
  password,
@@ -101,11 +72,15 @@ export async function provisionStaffPortalAccount(
  employee_code: input.staffCode,
  },
  });
- if (authErr) throw new Error(authErr.message);
- userId = authData.user.id;
+ if (authErr) {
+  if (authErr.code === 'email_exists' || authErr.code === 'user_already_exists') {
+   throw new Error('Alamat log masuk sudah digunakan. Gunakan rekod individu baharu atau rujuk HQ; akaun lama tidak akan digunakan semula.');
+  }
+  throw new Error(authErr.message);
  }
+ const userId = authData.user.id;
 
- const { error: profileErr } = await service.from('profiles').update({
+ const { data: savedProfile, error: profileErr } = await service.from('profiles').update({
  organization_id: input.organizationId,
  full_name: input.fullName,
  email,
@@ -130,13 +105,17 @@ export async function provisionStaffPortalAccount(
  metadata,
  status: 'ACTIVE',
  must_change_password: true,
- }).eq('id', userId);
+ }).eq('id', userId).select('id').maybeSingle();
 
  if (profileErr) throw new Error(profileErr.message);
+ if (savedProfile?.id !== userId) throw new Error('Profil bagi akaun baharu belum dapat disahkan. Rujuk HQ.');
 
- const { error: linkErr } = await service.from('staff').update({ profile_id: userId }).eq('id', input.staffId);
+ const { data: savedStaff, error: linkErr } = await service.from('staff').update({ profile_id: userId })
+  .eq('id', input.staffId).eq('organization_id', input.organizationId).is('profile_id', null)
+  .select('id').maybeSingle();
 
  if (linkErr) throw new Error(linkErr.message);
+ if (savedStaff?.id !== input.staffId) throw new Error('Rekod staf sudah berubah atau telah dipautkan. Rujuk HQ.');
 
  const { error: credErr } = await service.from('staff_portal_credentials').upsert(
  {
@@ -214,8 +193,10 @@ export async function loadStaffPortalCredentials(
 
 export async function loadStaffProfileMeta(
  service: SupabaseClient,
- profileId: string | null) {
+ profileId: string | null,
+ organizationId: string) {
  if (!profileId) return null;
- const { data } = await service.from('profiles').select('id, email, must_change_password, last_login_at, status').eq('id', profileId).maybeSingle();
+ const { data } = await service.from('profiles').select('id, email, full_name, must_change_password, last_login_at, status')
+ .eq('id', profileId).eq('organization_id', organizationId).maybeSingle();
  return data;
 }

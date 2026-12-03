@@ -61,7 +61,7 @@ describe('PATCH staff placement', () => {
   expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('update_staff_branch_placement', {
    p_actor_id: 'om', p_staff_id: 'staff', p_expected_branch_id: 'source',
    p_expected_profile_id: 'staff-login', p_destination_branch_id: 'destination',
-   p_changes: { full_name: 'Test Staff' },
+   p_changes: {},
   });
   expect(mocks.update).not.toHaveBeenCalled();
   expect(mocks.createServiceClient).not.toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe('PATCH staff placement', () => {
  });
 
  it('does not provision a login as a side effect of a branch edit', async () => {
-  expect((await PATCH(request({ branch_id: 'destination', create_portal_account: true }), context)).status).toBe(400);
+  expect((await PATCH(request({ branch_id: 'destination', create_portal_account: true }), context)).status).toBe(409);
   expect(mocks.createAdminClient).not.toHaveBeenCalled();
  });
 
@@ -101,5 +101,54 @@ describe('PATCH staff placement', () => {
   mocks.rpc.mockResolvedValue({ data: null, error: null });
   expect((await PATCH(request({ branch_id: 'destination' }), context)).status).toBe(503);
   expect(mocks.update).not.toHaveBeenCalled();
+ });
+});
+
+describe('PATCH verified staff name', () => {
+ it('updates a name-only request in one transaction and skips the legacy PATCH writes', async () => {
+  const output = {
+   staff: { id: 'staff', full_name: 'Corrected Name' },
+   name_correction: { changed: true, linked_profile_synced: true },
+  };
+  mocks.rpc.mockResolvedValue({ data: output, error: null });
+  const response = await PATCH(request({ full_name: 'Corrected Name', confirm_same_person_name: true, expected_current_name: 'Test Staff' }), context);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(output);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('update_staff_verified_display_name', {
+   p_actor_id: 'om', p_staff_id: 'staff', p_expected_branch_id: 'source', p_expected_profile_id: 'staff-login',
+   p_expected_name: 'Test Staff', p_name: 'Corrected Name', p_same_person_confirmed: true, p_other_changes: {},
+  });
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.createServiceClient).not.toHaveBeenCalled();
+ });
+
+ it('rejects an unconfirmed person replacement before any write', async () => {
+  const response = await PATCH(request({ full_name: 'Different Person', confirm_same_person_name: false }), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain('staf pengganti');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.update).not.toHaveBeenCalled();
+ });
+
+ it('does not combine a branch move with an identity change', async () => {
+  expect((await PATCH(request({ full_name: 'Corrected Name', confirm_same_person_name: true, branch_id: 'destination' }), context)).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+
+ it('returns the verified rollback error rather than a false success', async () => {
+  mocks.rpc.mockResolvedValue({ data: null, error: { code: '23514', message: 'Nama profil POS tidak dapat disimpan; perubahan dibatalkan.' } });
+  expect((await PATCH(request({ full_name: 'Corrected Name', confirm_same_person_name: true }), context)).status).toBe(409);
+  expect(mocks.update).not.toHaveBeenCalled();
+ });
+
+ it('rejects a stale edit form before providing a new name', async () => {
+  expect((await PATCH(request({ full_name: 'Corrected Name', confirm_same_person_name: true, expected_current_name: 'Old View' }), context)).status).toBe(409);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+
+ it('does not issue a new login to an existing linked staff record', async () => {
+  expect((await PATCH(request({ create_portal_account: true }), context)).status).toBe(409);
+  expect(mocks.createServiceClient).not.toHaveBeenCalled();
+  expect(mocks.createAdminClient).not.toHaveBeenCalled();
  });
 });

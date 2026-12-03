@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createClient, createServiceClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { applyBranchIdsFilter } from '@/lib/auth/branch-scope';
 import {
@@ -270,10 +271,9 @@ export async function POST(request: Request) {
 
  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
- const service = await createServiceClient();
  let portal: { login_email: string; portal_password: string } | null = null;
  try {
- portal = await provisionStaffPortalAccount(service, {
+ portal = await provisionStaffPortalAccount(createAdminClient(), {
  staffId: data.id,
  staffCode,
  fullName,

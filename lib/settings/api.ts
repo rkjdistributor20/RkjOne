@@ -355,6 +355,7 @@ export type StaffDetailResponse = {
     updated_at?: string;
   } | null;
   login: {
+    full_name: string;
     must_change_password: boolean;
     last_login_at: string | null;
     status: string;
@@ -381,6 +382,7 @@ export async function updateStaffMember(
       pos_state: 'PROFILE_ALIGNED' | 'PROFILE_UNLINKED' | 'POS_NOT_ACTIVE';
       effective_at: string | null;
     };
+    name_correction?: { changed: boolean; linked_profile_synced: boolean };
   }>(`/api/settings/staff/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
