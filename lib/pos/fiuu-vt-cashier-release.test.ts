@@ -508,6 +508,49 @@ describe('Fiuu VT cashier release safety contract', () => {
   expect(preSale).not.toContain('releaseFiuuVtNativeState(deferredCleanupOrderId)');
  });
 
+ it('routes an explicit expired cashier release to the guarded quarantine before active-cart recovery', () => {
+  const handler = paymentDialog.slice(
+   paymentDialog.indexOf('const resumeFiuuVtCancellationRelease'),
+   paymentDialog.indexOf('const retryFiuuVtSaleLaunch'),
+  );
+  const explicit = handler.slice(
+   handler.indexOf('if (qrDisplayExpired)'),
+   handler.indexOf('const outcome = await completeFiuuVtCashierCleanup'),
+  );
+  expect(explicit).toContain('if (currentCleanup) await currentCleanup');
+  expect(explicit).toContain('matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, qrPayment.id, orderId)');
+  expect(explicit).toContain('cashierStatusRetryRelease: true');
+  expect(explicit).not.toMatch(/checkActiveQrStatus|clearCart|launchFiuuVt|prepareFiuuVtCallbackAttempt/);
+  expect(paymentDialog.match(/cashierStatusRetryRelease: true/g)).toHaveLength(1);
+
+  const cleanup = paymentDialog.slice(
+   paymentDialog.indexOf('const drainAndReleaseDeferredFiuuVtNativeState'),
+   paymentDialog.indexOf('const completeFiuuVtCashierCleanup'),
+  );
+  const guarded = cleanup.slice(
+   cleanup.indexOf('if (explicitStatusRetryRelease) {'),
+   cleanup.indexOf('const cleanupAction = decideFiuuVtCleanupAction'),
+  );
+  const park = "await parkFiuuVtProviderErrorPayment(paymentId, 'STATUS_RETRY_LIMIT')";
+  expect(cleanup).toContain("if (explicitStatusRetryRelease && !refreshedNativeStatus)");
+  expect(cleanup).toContain("nativeStatus && (nativeStatus.pendingOrderId === orderId || explicitStatusRetryRelease)");
+  for (const required of [
+   'matchesFiuuVtPaymentIdentity(activePayment, paymentId, orderId)',
+   'captureFiuuVtNativeReleaseSeal(paymentId)',
+   '!nativeStatus.trustedInstall',
+   'nativeStatus.resultAvailable',
+   "nativeStatus.pendingOperation === 'VOID'",
+   "payment.status === 'PENDING' && !cashierReleasedPending && !payment.fiuu_vt_review_required",
+  ]) {
+   expect(guarded).toContain(required);
+   expect(guarded.indexOf(required)).toBeLessThan(guarded.indexOf(park));
+  }
+  expect(guarded).toContain(park);
+  expect(guarded).not.toMatch(/launchFiuuVt|confirmFiuuVtPayment|clearCart/);
+  expect(cleanup.indexOf(park)).toBeLessThan(cleanup.indexOf('await releaseFiuuVtNativeState('));
+  expect(paymentDialog).toContain('Semak &amp; lepaskan');
+ });
+
  it('detaches a stored payment from a different cart before restoring checkout state', () => {
   const detachStart = paymentDialog.indexOf('const detachStoredFiuuVtPaymentFromCurrentCart');
   const detachEnd = paymentDialog.indexOf('useEffect(() => {', detachStart);

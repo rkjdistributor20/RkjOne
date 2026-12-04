@@ -1343,6 +1343,7 @@ export function PaymentDialog({
   options: {
    restartExpiredWindow?: boolean;
    retirement?: { amountRm: number; cartFingerprint?: string | null };
+   cashierStatusRetryRelease?: boolean;
   } = {},
  ): Promise<FiuuVtRecoveryOutcome> => {
   const releaseWindow = vtNativeReleaseWindowRef.current;
@@ -1368,6 +1369,7 @@ export function PaymentDialog({
 
   const cleanup = (async () => {
    let cashierReleasedPending = false;
+   const explicitStatusRetryRelease = options.cashierStatusRetryRelease === true;
    let nativeStatus = await readFiuuVtStatus().catch(() => null);
    if (nativeStatus) setVtNativeStatus(nativeStatus);
    const authoritativeOrderId = resolveFiuuVtCleanupOrderId(
@@ -1421,7 +1423,12 @@ export function PaymentDialog({
     return 'STILL_BLOCKED';
    }
 
-   nativeStatus = await readFiuuVtStatus().catch(() => nativeStatus);
+   const refreshedNativeStatus = await readFiuuVtStatus().catch(() => null);
+   if (explicitStatusRetryRelease && !refreshedNativeStatus) {
+    setQrPollError('Terminal Fiuu VT belum dapat disahkan. Troli dikekalkan dan kaunter belum dilepaskan.');
+    return 'STILL_BLOCKED';
+   }
+   nativeStatus = refreshedNativeStatus ?? nativeStatus;
    if (nativeStatus) setVtNativeStatus(nativeStatus);
    const refreshedOrderId = resolveFiuuVtCleanupOrderId(
     nativeStatus?.pendingOrderId ?? null,
@@ -1433,7 +1440,7 @@ export function PaymentDialog({
     scheduleFiuuVtRecoveryRetry(250);
     return 'STILL_BLOCKED';
    }
-   if (nativeStatus?.pendingOrderId === orderId) {
+   if (nativeStatus && (nativeStatus.pendingOrderId === orderId || explicitStatusRetryRelease)) {
     try {
      const response = await fetchPosQrPayment(paymentId);
      let payment = response.payment;
@@ -1452,6 +1459,57 @@ export function PaymentDialog({
      const mustRetireCurrentCart = vtCurrentCartRetirementRef.current.has(paymentId);
      if (mustRetireCurrentCart && currentCartMatchesPayment) {
       retireCurrentCart = true;
+     }
+     // Only the cashier's explicit action may park the matching active cart
+     // here. Normal recovery still restores that cart and never parks it.
+     if (explicitStatusRetryRelease) {
+      const activePayment = activeQrPaymentRef.current;
+      if (!dialogOpenRef.current
+       || !activePayment
+       || activePayment.recoveryOnly
+       || !matchesFiuuVtPaymentIdentity(activePayment, paymentId, orderId)
+       || !canPreserveDeferredFiuuVtNativeCleanup(nativeCleanupKey, orderId)
+       || !captureFiuuVtNativeReleaseSeal(paymentId)
+       || !nativeStatus.nativeAndroid
+       || !nativeStatus.installed
+       || !nativeStatus.trustedInstall
+       || nativeStatus.resultAvailable
+       || nativeStatus.quarantineBlocksRelease
+       || nativeStatus.callbackRegistryRecoveryRequired
+       || nativeStatus.pendingOperation === 'VOID') {
+       setQrPollError('Terminal atau callback asal masih perlu disahkan. Troli dikekalkan dan kaunter belum dilepaskan.');
+       return 'STILL_BLOCKED';
+      }
+      if (payment.status === 'PENDING' && !cashierReleasedPending && !payment.fiuu_vt_review_required) {
+       try {
+        // The RPC rechecks the actual expiry, STATUS budget, active leases,
+        // payment evidence and official cashier/tablet binding under lock.
+        const parked = await parkFiuuVtProviderErrorPayment(paymentId, 'STATUS_RETRY_LIMIT');
+        payment = {
+         ...payment,
+         status: parked.payment.status,
+         fiuu_vt_review_required: parked.payment.fiuu_vt_review_required,
+         fiuu_vt_reconciliation_state: parked.payment.fiuu_vt_reconciliation_state,
+        };
+        if (!preserveDeferredFiuuVtNativeCleanup(nativeCleanupKey, orderId)) {
+         setQrPollError('Transaksi asal masuk semakan HQ. Terminal belum dapat dilepaskan; jangan caj semula.');
+         return 'STILL_BLOCKED';
+        }
+        setQrPollError('Transaksi asal masuk semakan HQ. Terminal sedang disemak; jangan caj semula.');
+       } catch (parkError) {
+        setQrPollError(parkError instanceof Error
+         ? parkError.message
+         : 'Kuarantin transaksi asal belum disahkan. Troli dikekalkan; jangan caj semula.');
+        return 'STILL_BLOCKED';
+       }
+      } else if (!(payment.status === 'QUARANTINED' && payment.fiuu_vt_review_required)
+       && !cashierReleasedPending) {
+       setQrPollError('Status transaksi asal telah berubah. Semak rujukan asal; jangan caj semula.');
+       return 'STILL_BLOCKED';
+      }
+      if (payment.status === 'QUARANTINED' && payment.fiuu_vt_review_required && currentCartMatchesPayment) {
+       latchCurrentFiuuVtCartRetirement(paymentId, payment.amount_rm, payment.cart_fingerprint);
+      }
      }
      if (payment.status === 'PENDING'
       && nativeStatus.callbackRegistryRecoveryRequired) {
@@ -3642,7 +3700,7 @@ export function PaymentDialog({
  }, [cashierReleaseKey, processFiuuVtResult, qrPayment, readActiveFiuuVtResult, reconcileQrPayment, resumeDeferredFiuuVtCancellationRelease]);
 
  const resumeFiuuVtCancellationRelease = useCallback(async () => {
-  if (!qrPayment?.providerOrderId) return;
+  if (qrPayment?.integration !== 'vt_app' || !qrPayment.providerOrderId || qrPayment.recoveryOnly) return;
   setCheckingQrStatus(true);
   try {
    const deferredRelease = readDeferredFiuuVtCashierRelease(cashierReleaseKey);
@@ -3655,14 +3713,36 @@ export function PaymentDialog({
     );
     if (resumed) return;
    }
+   if (qrDisplayExpired) {
+    const orderId = qrPayment.providerOrderId;
+    // A background read may already own this order. Wait for it before
+    // dispatching the explicit action so it is not swallowed by deduplication.
+    const currentCleanup = vtNativeCleanupInFlightRef.current.get(orderId);
+    if (currentCleanup) await currentCleanup;
+    if (!dialogOpenRef.current
+     || !matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, qrPayment.id, orderId)) return;
+    const outcome = await drainAndReleaseDeferredFiuuVtNativeState(orderId, {
+     cashierStatusRetryRelease: true,
+    });
+    if (outcome === 'CLEAN_FOR_NEW_CART'
+     && matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, qrPayment.id, orderId)) {
+     resetPaymentForm();
+     dialogOpenRef.current = false;
+     onOpenChange(false);
+     toast.warning('Terminal transaksi asal telah dilepaskan. Troli pelanggan semasa dikekalkan.');
+    }
+    return;
+   }
    const outcome = await completeFiuuVtCashierCleanup(qrPayment.providerOrderId);
    if (outcome === 'STILL_BLOCKED') {
     await checkActiveQrStatus();
    }
+  } catch (error) {
+   setQrPollError(error instanceof Error ? error.message : 'Kaunter belum dapat dilepaskan dengan selamat.');
   } finally {
    setCheckingQrStatus(false);
   }
- }, [cashierReleaseKey, checkActiveQrStatus, completeFiuuVtCashierCleanup, qrPayment, resumeDeferredFiuuVtCancellationRelease]);
+ }, [cashierReleaseKey, checkActiveQrStatus, completeFiuuVtCashierCleanup, drainAndReleaseDeferredFiuuVtNativeState, onOpenChange, qrDisplayExpired, qrPayment, resetPaymentForm, resumeDeferredFiuuVtCancellationRelease]);
 
  const retryFiuuVtSaleLaunch = useCallback(async () => {
   if (!qrPayment || qrPayment.integration !== 'vt_app' || !qrPayment.providerOrderId) return;
@@ -5207,6 +5287,17 @@ export function PaymentDialog({
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
          {checkingQrStatus ? 'Menyemak status akhir...' : 'Semak status akhir'}
         </Button>
+        {qrPayment.integration === 'vt_app' && !qrPayment.recoveryOnly && (
+         <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full"
+          disabled={checkingQrStatus || vtCallbackDrainInProgress}
+          onClick={() => void resumeFiuuVtCancellationRelease()}
+         >
+          Semak &amp; lepaskan
+         </Button>
+        )}
         {qrPayment.integration === 'vt_app' && fiuuVtCashierReleaseEnabled && (
          <Button
           type="button"
