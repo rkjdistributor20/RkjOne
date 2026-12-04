@@ -727,6 +727,7 @@ export function PaymentDialog({
  const vtCallbackRetryTimerRef = useRef<number | null>(null);
  const [vtPrelaunchFailure, setVtPrelaunchFailure] = useState<FiuuVtPrelaunchFailure | null>(null);
  const vtOperationRetryAtRef = useRef(0);
+ const vtManualStatusPaymentIdRef = useRef<string | null>(null);
  const vtNativeCleanupInFlightRef = useRef(new Map<string, Promise<FiuuVtRecoveryOutcome>>());
  const vtCurrentCartRetirementRef = useRef(new Map<string, FiuuVtCartRetirementLatch>());
  const vtCartRetiredPendingReleaseRef = useRef(new Set<string>());
@@ -1117,6 +1118,7 @@ export function PaymentDialog({
 	vtSaleWatchdogStartedAtRef.current = null;
 	statusCheckInFlightRef.current = null;
 	vtOperationRetryAtRef.current = 0;
+	vtManualStatusPaymentIdRef.current = null;
 	vtCashierReleasedPaymentRef.current = null;
 	vtNativeReleaseWindowRef.current = null;
 	}, [resetFiuuVtCallbackDrain]);
@@ -2404,7 +2406,10 @@ export function PaymentDialog({
      return status;
     }
     if (!vtReviewRequiredRef.current) setVtReviewRequired(false);
-   if (!activePayment.recoveryOnly || status !== 'PENDING') setQrPollError(null);
+   if (status !== 'PENDING'
+    || (!activePayment.recoveryOnly && vtManualStatusPaymentIdRef.current !== activePayment.id)) {
+    setQrPollError(null);
+   }
     const finalizationAllowed = canFinalizeFiuuVtPayment(
      vtCallbackDrainInProgressRef.current,
      vtReviewRequiredRef.current,
@@ -3128,10 +3133,16 @@ export function PaymentDialog({
    return outcome;
   }, [branchId, captureFiuuVtFinalizationSeal, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onSuccess, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry]);
 
-  const runActiveQrStatusCheck = useCallback(async (forceProviderStatus = true) => {
+  const runActiveQrStatusCheck = useCallback(async (forceProviderStatus = true, cashierRequested = false) => {
   if (!qrPayment) return;
   if (qrPayment.integration === 'vt_app') {
    if (!qrPayment.providerOrderId) return;
+   if (!cashierRequested && vtManualStatusPaymentIdRef.current === qrPayment.id) {
+    await reconcileQrPayment(qrPayment);
+    return;
+   }
+   const originalOrderCheck = qrPayment.recoveryOnly || (cashierRequested && qrDisplayExpired
+    && qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0);
    const operationWaitMs = vtOperationRetryAtRef.current - Date.now();
    if (operationWaitMs > 0) {
     setQrPollError(
@@ -3224,7 +3235,7 @@ export function PaymentDialog({
     }
     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
     const attempt = await prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS',
-     qrPayment.recoveryOnly ? { originalOrderCheck: true } : undefined);
+     originalOrderCheck ? { originalOrderCheck: true } : undefined);
     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
     setVtStatusRetryPending(true);
     await launchTrackedFiuuVt(
@@ -3255,6 +3266,15 @@ export function PaymentDialog({
      setQrPollError(
       `Semakan STATUS sedang aktif. RKJ One akan cuba semula automatik dalam kira-kira ${Math.max(1, Math.ceil(retryAfterMs / 1000))} saat; semakan kedua tidak dibuka.`,
      );
+    } else if (error instanceof PosQrPaymentError
+     && error.mode === 'FIUU_VT_RELEASE_RETRY_LIMIT'
+     && (error.reason === 'PAYMENT_EXPIRED' || error.reason === 'STATUS_ATTEMPT_BUDGET_EXHAUSTED')) {
+     // The normal STATUS window cannot be reopened by polling. Keep reading
+     // server results and allow only a deliberate, scoped original QR check.
+     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
+     vtManualStatusPaymentIdRef.current = qrPayment.id;
+     setVtStatusRetryPending(false);
+     setQrPollError('Had semakan automatik dicapai. Semak status rujukan asal sahaja; jangan jana QR atau caj semula.');
     } else if (qrPayment.recoveryOnly && error instanceof PosQrPaymentError
      && (error.mode === 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED'
       || error.mode === 'FIUU_VT_RECONCILIATION_REQUIRED'
@@ -3271,9 +3291,9 @@ export function PaymentDialog({
   await reconcileQrPayment(qrPayment, true);
   }, [completeFiuuVtCashierCleanup, nativeCleanupKey, processFiuuVtResult, qrDisplayExpired, qrPayment, quarantineActiveFiuuVtCallbackRegistry, readActiveFiuuVtResult, reconcileQrPayment]);
 
- const checkActiveQrStatus = useCallback((forceProviderStatus = true): Promise<void> => {
+ const checkActiveQrStatus = useCallback((forceProviderStatus = true, cashierRequested = false): Promise<void> => {
   if (statusCheckInFlightRef.current) return statusCheckInFlightRef.current;
-  const inFlight = runActiveQrStatusCheck(forceProviderStatus).finally(() => {
+  const inFlight = runActiveQrStatusCheck(forceProviderStatus, cashierRequested).finally(() => {
    if (statusCheckInFlightRef.current === inFlight) {
     statusCheckInFlightRef.current = null;
    }
@@ -3823,6 +3843,10 @@ export function PaymentDialog({
       if (qrPayment.recoveryOnly) {
        // Still receive late callbacks and reconcile the server, but do not
        // relaunch STATUS from the countdown, focus, or reconnect timers.
+       await reconcileQrPayment(qrPayment);
+       return;
+      }
+      if (vtManualStatusPaymentIdRef.current === qrPayment.id) {
        await reconcileQrPayment(qrPayment);
        return;
       }
@@ -5178,7 +5202,7 @@ export function PaymentDialog({
          type="button"
          className="h-12 w-full gap-2 rounded-xl bg-amber-500 font-bold text-amber-950 hover:bg-amber-600"
          disabled={checkingQrStatus}
-         onClick={() => void checkActiveQrStatus()}
+         onClick={() => void checkActiveQrStatus(true, true)}
         >
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
          {checkingQrStatus ? 'Menyemak status akhir...' : 'Semak status akhir'}

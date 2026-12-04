@@ -289,6 +289,23 @@ describe('Fiuu VT cashier flow', () => {
   expect(show).not.toMatch(/clearCart\(|launchFiuuVtSale|launchFiuuVtVoid/);
  });
 
+ it('stops retrying a rejected normal STATUS window but allows an explicit check of the same expired QR', () => {
+  const start = paymentDialog.indexOf('const runActiveQrStatusCheck');
+  const status = paymentDialog.slice(start, paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease', start));
+  expect(status).toMatch(/if \(!cashierRequested && vtManualStatusPaymentIdRef\.current === qrPayment\.id\) \{\s+await reconcileQrPayment\(qrPayment\);\s+return;/);
+  expect(status).toContain("qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0");
+  expect(status).toContain('cashierRequested && qrDisplayExpired');
+  expect(status).toContain("prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS',");
+  expect(status).toContain('originalOrderCheck ? { originalOrderCheck: true } : undefined');
+  expect(status).toContain("error.reason === 'PAYMENT_EXPIRED' || error.reason === 'STATUS_ATTEMPT_BUDGET_EXHAUSTED'");
+  expect(status).toContain('vtManualStatusPaymentIdRef.current = qrPayment.id;');
+  expect(status).not.toMatch(/launchFiuuVt(Sale|Void)|createPosQrPayment|clearCart\(/);
+  const checkedManually = paymentDialog.slice(paymentDialog.indexOf('qrStatus === \'PENDING\' && qrDisplayExpired ? ('));
+  expect(checkedManually.indexOf('checkActiveQrStatus(true, true)')).toBeLessThan(checkedManually.indexOf('Semak status akhir'));
+  const polling = paymentDialog.slice(paymentDialog.indexOf('const poll = async () => {'));
+  expect(polling.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(polling.indexOf('vtManualStatusPaymentIdRef.current === qrPayment.id'));
+ });
+
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {
   const start = paymentDialog.indexOf("if (response.next_action === 'AUTO_CONFIRMATION')");
   const end = paymentDialog.indexOf("if (response.payment.status === 'PAID')", start);
