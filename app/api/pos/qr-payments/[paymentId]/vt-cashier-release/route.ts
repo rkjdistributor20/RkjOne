@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import {
+ assertActivePosBranchShiftMember,
  assertActivePosShiftMember,
  assertCanAccessPosBranch,
  posAccessErrorStatus,
@@ -85,7 +86,7 @@ export async function POST(
  const service = createAdminClient();
  const { data: payment, error: paymentError } = await service
   .from('pos_online_payments')
-  .select('id, organization_id, branch_id, shift_id, created_by, provider, status, sale_payload, provider_order_id, fiuu_vt_cancel_attempt_id, fiuu_vt_cashier_released_at')
+  .select('id, organization_id, branch_id, shift_id, created_by, provider, status, amount_rm, paid_at, transaction_id, provider_transaction_id, provider_status_checked_at, provider_result, sale_payload, provider_order_id, fiuu_vt_review_required, fiuu_vt_cancel_attempt_id, fiuu_vt_cashier_released_at')
   .eq('id', paymentId)
   .eq('organization_id', profile.organization_id)
   .maybeSingle();
@@ -133,12 +134,45 @@ export async function POST(
     mode: 'FIUU_VT_RECOVERY_HEARTBEAT_STALE',
    }, { status: 503 });
   }
+  // A prior cashier's deferred VOID acknowledgement may survive a shift
+  // handover even though STATUS already proved and posted the original sale.
+  // Return only a terminal observation on the exact original device and
+  // recorded attempt. Do not invoke a release RPC or change the payment.
+  const sameEnrollment = salePayload?.fiuu_device_id === device.id
+   && salePayload?.fiuu_device_code === device.deviceCode
+   && Number(salePayload?.fiuu_enrollment_generation) === device.enrollmentGeneration;
+  if (!committedReplay && sameEnrollment
+   && payment.status === 'PAID' && payment.fiuu_vt_review_required === false
+   && payment.paid_at && payment.transaction_id && payment.provider_order_id
+   && payment.provider_transaction_id && payment.provider_status_checked_at
+   && jsonRecord(payment.provider_result)?.status === '00') {
+   const [originalShift, originalSale, originalVoid] = await Promise.all([
+    service.from('pos_shifts').select('id')
+     .eq('id', payment.shift_id).eq('branch_id', payment.branch_id)
+     .eq('organization_id', payment.organization_id).eq('status', 'CLOSED').maybeSingle(),
+    service.from('pos_transactions').select('id, qr_amount')
+     .eq('id', payment.transaction_id).eq('branch_id', payment.branch_id)
+     .eq('organization_id', payment.organization_id).eq('shift_id', payment.shift_id)
+     .eq('status', 'COMPLETED').maybeSingle(),
+    service.from('pos_fiuu_vt_attempts').select('id, launched_at, abandoned_at')
+     .eq('id', release.attemptId).eq('payment_id', payment.id)
+     .eq('provider_order_id', payment.provider_order_id).eq('op_type', 'VOID')
+     .eq('state', 'CONSUMED').maybeSingle(),
+   ]);
+   if (!originalShift.error && originalShift.data
+    && !originalSale.error && originalSale.data
+    && Number(originalSale.data.qr_amount) === Number(payment.amount_rm)
+    && !originalVoid.error && originalVoid.data?.launched_at && !originalVoid.data.abandoned_at) {
+    await assertActivePosBranchShiftMember(service, profile, payment.branch_id);
+    return NextResponse.json({
+     outcome: 'TERMINAL',
+     payment: { id: payment.id, status: 'PAID', cancellation_phase: 'TERMINAL' },
+    });
+   }
+  }
   if (!committedReplay) {
    await assertActivePosShiftMember(service, profile, payment.shift_id, payment.branch_id);
-   if (payment.created_by !== profile.id
-    || salePayload?.fiuu_device_id !== device.id
-    || salePayload?.fiuu_device_code !== device.deviceCode
-    || Number(salePayload?.fiuu_enrollment_generation) !== device.enrollmentGeneration) {
+   if (payment.created_by !== profile.id || !sameEnrollment) {
     return NextResponse.json({ error: 'Transaksi Fiuu VT bukan milik sesi tablet ini' }, { status: 403 });
    }
   }

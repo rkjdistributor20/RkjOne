@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+ assertActivePosBranchShiftMember: vi.fn(),
  assertActivePosShiftMember: vi.fn(),
  assertCanAccessPosBranch: vi.fn(),
  assertOfficialPosDevice: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/session', () => ({ getCurrentProfile: mocks.getCurrentProfile }));
 vi.mock('@/lib/pos/access', () => ({
+ assertActivePosBranchShiftMember: mocks.assertActivePosBranchShiftMember,
  assertActivePosShiftMember: mocks.assertActivePosShiftMember,
  assertCanAccessPosBranch: mocks.assertCanAccessPosBranch,
  posAccessErrorStatus: vi.fn(() => 403),
@@ -75,6 +77,7 @@ function makeAdmin(
   error: null,
  },
  attemptRow: Record<string, unknown> | null = null,
+ terminalRows?: { shift: Record<string, unknown> | null; sale: Record<string, unknown> | null },
 ) {
  const query = {
   select: vi.fn(() => query),
@@ -86,11 +89,40 @@ function makeAdmin(
   eq: vi.fn(() => attemptQuery),
   maybeSingle: vi.fn(async () => ({ data: attemptRow, error: null })),
  };
+ const shiftQuery = {
+  select: vi.fn(() => shiftQuery),
+  eq: vi.fn(() => shiftQuery),
+  maybeSingle: vi.fn(async () => ({ data: terminalRows?.shift ?? null, error: null })),
+ };
+ const saleQuery = {
+  select: vi.fn(() => saleQuery),
+  eq: vi.fn(() => saleQuery),
+  maybeSingle: vi.fn(async () => ({ data: terminalRows?.sale ?? null, error: null })),
+ };
  return {
   attemptQuery,
-  from: vi.fn((table: string) => table === 'pos_fiuu_vt_attempts' ? attemptQuery : query),
+  shiftQuery,
+  saleQuery,
+  from: vi.fn((table: string) => table === 'pos_fiuu_vt_attempts' ? attemptQuery
+   : table === 'pos_shifts' ? shiftQuery
+   : table === 'pos_transactions' ? saleQuery : query),
   rpc: vi.fn(async () => rpcResult),
  };
+}
+
+function paidPriorShift(overrides: Record<string, unknown> = {}) {
+ return payment({
+  status: 'PAID',
+  created_by: 'previous-cashier',
+  amount_rm: 5.50,
+  paid_at: '2026-12-04T04:11:01.000Z',
+  transaction_id: 'original-sale',
+  provider_transaction_id: 'fiuu-original',
+  provider_status_checked_at: '2026-12-04T04:11:01.000Z',
+  provider_result: { status: '00' },
+  fiuu_vt_review_required: false,
+  ...overrides,
+ });
 }
 
 function legacyVoidError(overrides: Record<string, unknown> = {}) {
@@ -130,6 +162,7 @@ describe('Fiuu VT cashier release after cancellation request', () => {
   vi.clearAllMocks();
   mocks.getCurrentProfile.mockResolvedValue(PROFILE);
   mocks.assertCanAccessPosBranch.mockResolvedValue(undefined);
+  mocks.assertActivePosBranchShiftMember.mockResolvedValue(undefined);
   mocks.assertActivePosShiftMember.mockResolvedValue(undefined);
   mocks.assertOfficialPosDevice.mockResolvedValue({
    id: '11111111-1111-4111-8111-111111111111',
@@ -141,6 +174,62 @@ describe('Fiuu VT cashier release after cancellation request', () => {
   mocks.isFiuuVtCashierReleaseDeviceReady.mockReturnValue(true);
   mocks.hasRecentFiuuVtRecoverySuccess.mockResolvedValue(true);
  });
+
+ it('acknowledges an already paid earlier shift on the same registered tablet without mutating either sale', async () => {
+  const admin = makeAdmin(paidPriorShift(), undefined, {
+   id: ATTEMPT_ID, launched_at: '2026-12-04T04:10:45.000Z', abandoned_at: null,
+  }, { shift: { id: 'shift-1' }, sale: { id: 'original-sale', qr_amount: 5.50 } });
+  mocks.createAdminClient.mockReturnValue(admin);
+  mocks.assertActivePosShiftMember.mockRejectedValue(new Error('Not a member of the closed shift'));
+  const response = await invoke({ attempt_id: ATTEMPT_ID });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+   outcome: 'TERMINAL',
+   payment: { id: PAYMENT_ID, status: 'PAID', cancellation_phase: 'TERMINAL' },
+  });
+  expect(admin.shiftQuery.eq).toHaveBeenCalledWith('status', 'CLOSED');
+  expect(admin.saleQuery.eq).toHaveBeenCalledWith('id', 'original-sale');
+  expect(admin.saleQuery.eq).toHaveBeenCalledWith('shift_id', 'shift-1');
+  expect(admin.saleQuery.eq).toHaveBeenCalledWith('status', 'COMPLETED');
+  expect(admin.attemptQuery.eq).toHaveBeenCalledWith('id', ATTEMPT_ID);
+  expect(admin.attemptQuery.eq).toHaveBeenCalledWith('payment_id', PAYMENT_ID);
+  expect(admin.attemptQuery.eq).toHaveBeenCalledWith('op_type', 'VOID');
+  expect(admin.attemptQuery.eq).toHaveBeenCalledWith('state', 'CONSUMED');
+  expect(mocks.assertActivePosBranchShiftMember).toHaveBeenCalledWith(admin, PROFILE, 'branch-1');
+  expect(mocks.assertActivePosShiftMember).not.toHaveBeenCalled();
+  expect(admin.rpc).not.toHaveBeenCalled();
+ });
+
+ it.each(['no current member', 'different tablet generation', 'missing VOID', 'wrong sale amount', 'not paid', 'HQ review'])(
+  'does not authorize an earlier shift terminal observation with %s', async (condition) => {
+   const data = paidPriorShift(
+    condition === 'not paid' ? { status: 'PENDING' }
+     : condition === 'HQ review' ? { fiuu_vt_review_required: true }
+      : {},
+   );
+   const admin = makeAdmin(data, undefined,
+    condition === 'missing VOID' ? null : { id: ATTEMPT_ID, launched_at: '2026-12-04T04:10:45.000Z', abandoned_at: null },
+    { shift: { id: 'shift-1' }, sale: { id: 'original-sale', qr_amount: condition === 'wrong sale amount' ? 7 : 5.50 } },
+   );
+   mocks.createAdminClient.mockReturnValue(admin);
+   mocks.assertActivePosShiftMember.mockRejectedValue(new Error('Not a member of the closed shift'));
+   if (condition === 'no current member') {
+    mocks.assertActivePosBranchShiftMember.mockRejectedValue(new Error('Not a member of the current shift'));
+   }
+   if (condition === 'different tablet generation') {
+    mocks.assertOfficialPosDevice.mockResolvedValue({
+     id: '11111111-1111-4111-8111-111111111111',
+     deviceCode: 'POS-BR001-TEST',
+     branchCode: 'BR001',
+     enrollmentGeneration: 3,
+    });
+   }
+   const response = await invoke({ attempt_id: ATTEMPT_ID });
+   expect(response.status).toBe(403);
+   expect(mocks.assertActivePosBranchShiftMember).toHaveBeenCalledTimes(condition === 'no current member' ? 1 : 0);
+   expect(admin.rpc).not.toHaveBeenCalled();
+  },
+ );
 
  it('rejects first release from an old or unreported host build', async () => {
   const admin = makeAdmin();
