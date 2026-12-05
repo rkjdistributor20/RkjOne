@@ -75,14 +75,21 @@ export async function GET(request: Request) {
  }
 
  const { searchParams } = new URL(request.url);
+ const orderId = searchParams.get('orderId')?.trim().toUpperCase();
+ if (orderId !== undefined && !/^RKJ_[0-9A-F]{32}$/.test(orderId)) {
+  return NextResponse.json({ error: 'Masukkan Order ID RKJ penuh.' }, { status: 400 });
+ }
  const requestedLimit = Number(searchParams.get('limit') ?? 100);
  const limit = Number.isFinite(requestedLimit)
  ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 100)
  : 100;
  const db = createAdminClient();
- const scope = () => db.from('pos_online_payments').select(REVIEW_COLUMNS, { count: 'exact' })
-  .eq('organization_id', profile.organization_id)
-  .eq('provider', 'fiuu_vt');
+ const scope = () => {
+  const query = db.from('pos_online_payments').select(REVIEW_COLUMNS, { count: 'exact' })
+   .eq('organization_id', profile.organization_id)
+   .eq('provider', 'fiuu_vt');
+  return orderId ? query.eq('provider_order_id', orderId) : query;
+ };
  const now = Date.now();
  const recentSaleError = new Date(now - 24 * 60 * 60 * 1000).toISOString();
 

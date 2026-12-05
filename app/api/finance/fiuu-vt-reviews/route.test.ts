@@ -158,6 +158,25 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
   expect(body.reviews.map((review: { status: string }) => review.status)).toEqual(['QUARANTINED']);
  });
 
+ it('looks up the exact reference in both organization-scoped review queues', async () => {
+  const order = 'RKJ_AAAAAAAABBBB4CCC8DDDEEEEEEEEEEEE';
+  const { admin, query, awaitingQuery } = adminWithRows([{ id: 'one', status: 'QUARANTINED', provider_order_id: order }]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await GET(new Request(`http://localhost/api/finance/fiuu-vt-reviews?limit=1&orderId=${order.toLowerCase()}`));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ reviews: [{ order_id: order }], pending_count: 1 });
+  for (const q of [query, awaitingQuery]) {
+   expect(q.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
+   expect(q.eq).toHaveBeenCalledWith('provider_order_id', order);
+  }
+ });
+
+ it('rejects a partial or wildcard order search without querying the database', async () => {
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews?orderId=RKJ_%25'));
+  expect(response.status).toBe(400);
+  expect(mocks.createAdminClient).not.toHaveBeenCalled();
+ });
+
  it('rejects non-finance roles before creating a service client', async () => {
  mocks.getCurrentProfile.mockResolvedValue({ ...PROFILE, role: 'OPERATION_MANAGER' });
 

@@ -120,6 +120,9 @@ export function FinanceDashboard() {
  const [reports, setReports] = useState<DailyFinancialReport[]>([]);
  const [manualQrPayments, setManualQrPayments] = useState<ManualQrPayment[]>([]);
  const [fiuuVtReviews, setFiuuVtReviews] = useState<FiuuVtProviderErrorReview[]>([]);
+ const [fiuuVtOrderId, setFiuuVtOrderId] = useState('');
+ const [fiuuVtExactReviews, setFiuuVtExactReviews] = useState<FiuuVtProviderErrorReview[] | null>(null);
+ const [fiuuVtSearching, setFiuuVtSearching] = useState(false);
  const [fiuuVtPendingCount, setFiuuVtPendingCount] = useState(0);
  const [resolvingReviewId, setResolvingReviewId] = useState<string | null>(null);
  const [portalCaptureReview, setPortalCaptureReview] = useState<FiuuVtProviderErrorReview | null>(null);
@@ -325,6 +328,25 @@ export function FinanceDashboard() {
  }
  }
 
+ async function lookupFiuuVtOrder() {
+  if (fiuuVtSearching) return;
+  const order = fiuuVtOrderId.trim().toUpperCase();
+  setFiuuVtExactReviews([]);
+  if (!/^RKJ_[0-9A-F]{32}$/.test(order)) {
+   toast.error('Masukkan Order ID RKJ penuh.');
+   return;
+  }
+  setFiuuVtSearching(true);
+  try {
+   const matched = await fetchFiuuVtReviews(1, order);
+   setFiuuVtExactReviews(matched.reviews.filter((review) => review.order_id === order));
+  } catch (err) {
+   toast.error(err instanceof Error ? err.message : 'Carian rujukan asal gagal.');
+  } finally {
+   setFiuuVtSearching(false);
+  }
+ }
+
  async function handleFiuuVtResolution(
  review: FiuuVtProviderErrorReview,
  outcome: FiuuVtReviewResolutionOutcome) {
@@ -359,6 +381,7 @@ export function FinanceDashboard() {
  providerTransactionId,
  notes,
  });
+ setFiuuVtExactReviews((current) => current?.filter((item) => item.id !== review.id) ?? null);
  const queue = await fetchFiuuVtReviews();
  setFiuuVtReviews(queue.reviews);
  setFiuuVtPendingCount(queue.pending_count);
@@ -661,12 +684,29 @@ export function FinanceDashboard() {
  </p>
  </div>
 
- {fiuuVtReviews.length === 0 ? (
+ <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+  event.preventDefault();
+  void lookupFiuuVtOrder();
+ }}>
+ <Input aria-label="Order ID Fiuu penuh" placeholder="Order ID Fiuu penuh (RKJ_…)" className="w-full sm:max-w-sm"
+  value={fiuuVtOrderId} onChange={(event) => setFiuuVtOrderId(event.target.value)} disabled={fiuuVtSearching} />
+ <Button type="submit" variant="outline" disabled={fiuuVtSearching}>
+  {fiuuVtSearching ? 'Mencari…' : 'Cari rujukan asal'}
+ </Button>
+ {fiuuVtExactReviews !== null && (
+ <Button type="button" variant="ghost" disabled={fiuuVtSearching}
+  onClick={() => { setFiuuVtExactReviews(null); setFiuuVtOrderId(''); }}>
+  Kembali ke senarai
+ </Button>)}
+ </form>
+ {(fiuuVtExactReviews ?? fiuuVtReviews).length === 0 ? (
  <p className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">
- Tiada transaksi Fiuu VT menunggu semakan.
+ {fiuuVtSearching ? 'Mencari rujukan asal…' : fiuuVtExactReviews === null
+  ? 'Tiada transaksi Fiuu VT menunggu semakan.'
+  : 'Tiada rekod menunggu semakan untuk Order ID ini.'}
  </p>) : (
  <div className="space-y-3">
- {fiuuVtReviews.map((review) => (
+ {(fiuuVtExactReviews ?? fiuuVtReviews).map((review) => (
  <div key={review.id} className="rounded-xl border border-amber-200 p-4">
  <div className="flex flex-wrap items-start justify-between gap-3">
  <div className="space-y-1">
@@ -1000,6 +1040,7 @@ export function FinanceDashboard() {
   onResolved={() => {
    const id = portalCaptureReview.id;
    setFiuuVtReviews((current) => current.filter((review) => review.id !== id));
+   setFiuuVtExactReviews((current) => current?.filter((review) => review.id !== id) ?? null);
    setFiuuVtPendingCount((count) => Math.max(0, count - 1));
    void fetchFiuuVtReviews().then((queue) => {
     setFiuuVtReviews(queue.reviews);
