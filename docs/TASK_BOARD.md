@@ -7,6 +7,9 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
   Validate with original references and no new production payment.
+- BR020 unlaunched VT intent: a deliberate check on the original idle tablet
+  can park only the old expired reference through audited HQ review after
+  callback grace; verify the lane and next cart separately on the tablet.
 
 ## Laporan operasi POS
 

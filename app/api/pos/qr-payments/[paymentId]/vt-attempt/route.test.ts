@@ -140,6 +140,7 @@ function activeDecision(
 function makeAdmin(
  rpcImplementation: RpcImplementation,
  initialPayment: Row = payment(),
+ attempts: { count: number | null; error: object | null } = { count: 0, error: null },
 ) {
  const rpc = vi.fn(rpcImplementation);
  const query = {
@@ -149,6 +150,9 @@ function makeAdmin(
  };
  const admin = {
   from: vi.fn((table: string) => {
+   if (table === 'pos_fiuu_vt_attempts') {
+    return { select: vi.fn(() => ({ eq: vi.fn(async () => attempts) })) };
+   }
    if (table !== 'pos_online_payments') throw new Error(`Unexpected table ${table}`);
    return query;
   }),
@@ -157,16 +161,18 @@ function makeAdmin(
  return { admin, rpc };
 }
 
-function request(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false) {
+function request(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false, parkUnlaunched = false) {
  return new Request('http://localhost/vt-attempt', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ op_type: opType, original_order_check: originalOrderCheck }),
+  body: JSON.stringify({
+   op_type: opType, original_order_check: originalOrderCheck, park_unlaunched_original: parkUnlaunched,
+  }),
  });
 }
 
-async function invoke(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false) {
- return POST(request(opType, originalOrderCheck), {
+async function invoke(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false, parkUnlaunched = false) {
+ return POST(request(opType, originalOrderCheck, parkUnlaunched), {
   params: Promise.resolve({ paymentId: PAYMENT_ID }),
  });
 }
@@ -174,6 +180,17 @@ async function invoke(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = f
 const expiredStatus: RpcReply = {
  data: { outcome: 'RETRY_LIMIT', reason: 'PAYMENT_EXPIRED', retry_after_ms: 30_000 },
  error: null,
+};
+const missingSale: RpcReply = {
+ data: { outcome: 'FORBIDDEN', reason: 'DETACHED_STATUS_WITHOUT_SALE_EVIDENCE' }, error: null,
+};
+const originalQuarantined: Row = {
+ outcome: 'QUARANTINED', payment_id: PAYMENT_ID, payment_status: 'QUARANTINED',
+ review_state: 'PROVIDER_ERROR_REVIEW', cashier_lane_released: true,
+};
+const oldUnlaunched: Row = {
+ expires_at: new Date(Date.now() - 30 * 60_000).toISOString(),
+ provider_sale_reported_at: null, provider_transaction_id: null, provider_result: null,
 };
 
 describe('Fiuu VT launch retry leases', () => {
@@ -323,15 +340,68 @@ describe('Fiuu VT launch retry leases', () => {
 
  it('routes a missing SALE intent to HQ without reporting a payment outcome', async () => {
   const { admin, rpc } = makeAdmin(async (name) => (
-   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus : {
-    data: { outcome: 'FORBIDDEN', reason: 'DETACHED_STATUS_WITHOUT_SALE_EVIDENCE' }, error: null,
-   }
-  ));
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus : missingSale
+  ), payment(oldUnlaunched));
   mocks.createAdminClient.mockReturnValue(admin);
   const response = await invoke('STATUS', true);
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED' });
   expect(rpc).toHaveBeenCalledTimes(2);
+ });
+
+ it('quarantines an expired unlaunched original on explicit review, without a provider operation', async () => {
+  const { admin, rpc } = makeAdmin(async (name) => (
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus
+    : name === 'claim_pos_fiuu_vt_review_status_lease' ? missingSale
+    : { data: originalQuarantined, error: null }
+  ), payment(oldUnlaunched));
+  mocks.createAdminClient.mockReturnValue(admin);
+
+  const response = await invoke('STATUS', true, true);
+  expect(response.status).toBe(409);
+  const body = await response.json();
+  expect(body.mode).toBe('FIUU_VT_ORIGINAL_ORDER_QUARANTINED');
+  expect(body).not.toHaveProperty('attempt');
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+   'claim_pos_fiuu_vt_launch_lease', 'claim_pos_fiuu_vt_review_status_lease',
+   'park_pos_fiuu_vt_status_retry_limit',
+  ]);
+  expect(rpc).toHaveBeenLastCalledWith('park_pos_fiuu_vt_status_retry_limit', {
+   p_payment_id: PAYMENT_ID, p_actor_id: PROFILE.id,
+   p_device_id: 'device-1', p_enrollment_generation: 1,
+  });
+ });
+
+ it.each([
+  [{ expires_at: new Date(Date.now() - 2 * 60_000).toISOString() }, { count: 0, error: null }],
+  [{ provider_result: { opType: 'SALE', status: '00' } }, { count: 0, error: null }],
+  [{ transaction_id: 'original-transaction' }, { count: 0, error: null }],
+  [{}, { count: 1, error: null }],
+  [{}, { count: null, error: { message: 'read unavailable' } }],
+ ])('leaves the lane protected if grace or evidence checks fail: %j %j', async (overrides, attempts) => {
+  const { admin, rpc } = makeAdmin(async (name) => (
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus : missingSale
+  ), payment({ ...oldUnlaunched, ...overrides }), attempts);
+  mocks.createAdminClient.mockReturnValue(admin);
+  expect(await (await invoke('STATUS', true, true)).json()).toMatchObject({
+   mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED',
+  });
+  expect(rpc).toHaveBeenCalledTimes(2);
+ });
+
+ it.each([
+  { data: { outcome: 'CALLBACK_ACTIVE' }, error: null },
+  { data: { ...originalQuarantined, payment_id: 'another-original' }, error: null },
+  { data: null, error: { message: 'RPC unavailable' } },
+ ])('never reports release without the exact audited quarantine: %j', async (reply) => {
+  const { admin } = makeAdmin(async (name) => (
+   name === 'claim_pos_fiuu_vt_launch_lease' ? expiredStatus
+    : name === 'claim_pos_fiuu_vt_review_status_lease' ? missingSale : reply
+  ), payment(oldUnlaunched));
+  mocks.createAdminClient.mockReturnValue(admin);
+  expect(await (await invoke('STATUS', true, true)).json()).toMatchObject({
+   mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED',
+  });
  });
 
  it('does not bypass an active lease, the regular STATUS budget, or a rate-limited recovery lease', async () => {
@@ -373,7 +443,7 @@ describe('Fiuu VT launch retry leases', () => {
   const { admin, rpc } = makeAdmin(async () => launchDecision(opType),
    payment({ provider_transaction_id: null, provider_sale_reported_at: null }));
   mocks.createAdminClient.mockReturnValue(admin);
-  expect((await invoke(opType, true)).status).toBe(200);
+  expect((await invoke(opType, true, true)).status).toBe(200);
   expect(rpc).toHaveBeenCalledExactlyOnceWith('claim_pos_fiuu_vt_launch_lease',
    expect.objectContaining({ p_op_type: opType }));
  });

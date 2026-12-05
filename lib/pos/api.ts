@@ -403,7 +403,7 @@ export async function submitFiuuVtResult(
 export async function createFiuuVtAttempt(
  paymentId: string,
  opType: FiuuVtOperation,
- options?: { originalOrderCheck: true },
+ options?: { originalOrderCheck: true; parkUnlaunchedOriginal?: boolean },
 ) {
  try {
   return await fetchJson<{
@@ -423,7 +423,10 @@ export async function createFiuuVtAttempt(
    method: 'POST',
    body: JSON.stringify({
     op_type: opType,
-    ...(opType === 'STATUS' && options?.originalOrderCheck ? { original_order_check: true } : {}),
+    ...(opType === 'STATUS' && options?.originalOrderCheck ? {
+     original_order_check: true,
+     ...(options.parkUnlaunchedOriginal ? { park_unlaunched_original: true } : {}),
+    } : {}),
    }),
   });
  } catch (error) {

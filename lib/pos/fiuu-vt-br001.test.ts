@@ -296,7 +296,9 @@ describe('Fiuu VT cashier flow', () => {
   expect(status).toContain("qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0");
   expect(status).toContain('cashierRequested && qrDisplayExpired');
   expect(status).toContain("prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS',");
-  expect(status).toContain('originalOrderCheck ? { originalOrderCheck: true } : undefined');
+  expect(status).toContain('originalOrderCheck ? { originalOrderCheck: true, parkUnlaunchedOriginal } : undefined');
+  expect(status).toMatch(/parkUnlaunchedOriginal = cashierRequested && originalOrderCheck[\s\S]*?!nativeStatus\.pendingOrderId && !nativeStatus\.pendingOperation[\s\S]*?!nativeStatus\.resultAvailable/);
+  expect(status).toMatch(/error\.mode === 'FIUU_VT_ORIGINAL_ORDER_QUARANTINED'\) \{\s*await reconcileQrPayment\(qrPayment\);/);
   expect(status).toContain("error.reason === 'PAYMENT_EXPIRED' || error.reason === 'STATUS_ATTEMPT_BUDGET_EXHAUSTED'");
   expect(status).toContain('vtManualStatusPaymentIdRef.current = qrPayment.id;');
   expect(status).not.toMatch(/launchFiuuVt(Sale|Void)|createPosQrPayment|clearCart\(/);

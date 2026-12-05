@@ -215,7 +215,7 @@ function waitForFiuuVtCleanupUi<T>(work: Promise<T>): Promise<T> {
 async function prepareFiuuVtCallbackAttempt(
  paymentId: string,
  opType: FiuuVtOperation,
- options?: { originalOrderCheck: true },
+ options?: { originalOrderCheck: true; parkUnlaunchedOriginal?: boolean },
 ) {
  const { attempt } = await createFiuuVtAttempt(paymentId, opType, options);
  return {
@@ -3292,8 +3292,13 @@ export function PaymentDialog({
      setQrPollError('Callback SALE belum tiba. Menyemak STATUS Fiuu VT tanpa menghantar SALE kedua...');
     }
     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
+    const parkUnlaunchedOriginal = cashierRequested && originalOrderCheck
+     && nativeStatus.nativeAndroid && nativeStatus.installed && nativeStatus.trustedInstall
+     && !nativeStatus.pendingOrderId && !nativeStatus.pendingOperation
+     && !nativeStatus.activeCallbackAttemptId && !nativeStatus.resultAvailable
+     && !nativeStatus.quarantineBlocksRelease && !vtCallbackDrainInProgressRef.current;
     const attempt = await prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS',
-     originalOrderCheck ? { originalOrderCheck: true } : undefined);
+     originalOrderCheck ? { originalOrderCheck: true, parkUnlaunchedOriginal } : undefined);
     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
     setVtStatusRetryPending(true);
     await launchTrackedFiuuVt(
@@ -3316,7 +3321,9 @@ export function PaymentDialog({
       }
       return;
      }
-    if (error instanceof PosQrPaymentError
+    if (error instanceof PosQrPaymentError && error.mode === 'FIUU_VT_ORIGINAL_ORDER_QUARANTINED') {
+     await reconcileQrPayment(qrPayment);
+    } else if (error instanceof PosQrPaymentError
      && error.mode === 'FIUU_VT_OPERATION_ACTIVE') {
      const retryAfterMs = error.retryAfterMs ?? FIUU_VT_STATUS_RETRY_MS;
      vtOperationRetryAtRef.current = Date.now() + retryAfterMs;
@@ -5183,7 +5190,7 @@ export function PaymentDialog({
         type="button"
         className="h-12 w-full gap-2"
         disabled={checkingQrStatus}
-        onClick={() => void checkActiveQrStatus()}
+        onClick={() => void checkActiveQrStatus(true, true)}
        >
         <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
         {checkingQrStatus ? 'Menyemak rujukan asal...' : 'Semak status di Fiuu VT'}

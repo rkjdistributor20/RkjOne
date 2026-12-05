@@ -8,6 +8,10 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   Check the recovery action uses the original reference, does not submit a
   new SALE or clear the new cart, and is unavailable for mismatched device,
   cashier/shift or mixed tenders. A timer expiry remains an unresolved status.
+- For an expired QR intent with no launch record, cover the manual original
+  check after callback grace: zero provider operations, one audited HQ review,
+  no receipt, and an unchanged next cart. Fresh intents, any attempt record,
+  active native work or new provider evidence must not take this path.
 
 ## Menu Pelbagai
 

@@ -8,6 +8,7 @@ import {
  posAccessErrorStatus,
 } from '@/lib/pos/access';
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
+import { isFiuuReconciliationExpired } from '@/lib/pos/fiuu';
 import {
  buildFiuuVtCallbackHost,
  buildFiuuVtOrderId,
@@ -251,12 +252,14 @@ export async function POST(
  }
  const originalOrderCheck = opType === 'STATUS'
   && (body as Record<string, unknown>).original_order_check === true;
+ const requestUnlaunchedReview = originalOrderCheck
+  && (body as Record<string, unknown>).park_unlaunched_original === true;
 
  const { paymentId } = await context.params;
  const service = createAdminClient();
  const { data: payment, error: paymentError } = await service
   .from('pos_online_payments')
-  .select('id, organization_id, branch_id, shift_id, created_by, provider, status, amount_rm, sale_payload, provider_order_id, provider_transaction_id, provider_sale_reported_at, fiuu_vt_review_required, fiuu_vt_cashier_released_at')
+  .select('id, organization_id, branch_id, shift_id, created_by, provider, status, amount_rm, sale_payload, provider_order_id, provider_transaction_id, provider_sale_reported_at, fiuu_vt_review_required, fiuu_vt_cashier_released_at, expires_at, transaction_id, paid_at, provider_result, provider_status_checked_at, provider_confirmed_at, provider_confirmed_by, gateway_ref, checkout_url, fiuu_vt_cancel_requested_at, fiuu_vt_cancel_attempt_id')
   .eq('id', paymentId)
   .eq('organization_id', profile.organization_id)
   .maybeSingle();
@@ -269,10 +272,12 @@ export async function POST(
 
  let detachedStatus = false;
  let deviceBranchCode: string | null = null;
+ let officialDevice: { id: string; enrollmentGeneration: number } | null = null;
 
  try {
   await assertCanAccessPosBranch(service, profile, payment.branch_id);
   const device = await assertOfficialPosDevice(profile, payment.branch_id);
+  officialDevice = device;
   if (opType === 'STATUS' && (
    (payment.status === 'PENDING' && !payment.fiuu_vt_review_required)
    || (payment.status === 'QUARANTINED' && payment.fiuu_vt_review_required)
@@ -487,6 +492,44 @@ export async function POST(
  }
  if (decision.outcome === 'FORBIDDEN') {
   if (originalRecoveryLease && decision.reason === 'DETACHED_STATUS_WITHOUT_SALE_EVIDENCE') {
+   // This is a deliberate request from the original cashier's idle tablet.
+   // Absence of launch evidence is not proof of non-payment. Reuse the
+   // audited quarantine, which serializes with callbacks and rechecks age,
+   // device, membership and payment evidence before releasing the old lane.
+   if (requestUnlaunchedReview && officialDevice && payment.expires_at
+    && isFiuuReconciliationExpired(payment.expires_at)
+    && !payment.transaction_id && !payment.paid_at && payment.provider_result === null
+    && !payment.provider_sale_reported_at && !payment.provider_transaction_id
+    && !payment.provider_status_checked_at && !payment.provider_confirmed_at
+    && !payment.provider_confirmed_by && !payment.gateway_ref && !payment.checkout_url
+    && !payment.fiuu_vt_cancel_requested_at && !payment.fiuu_vt_cancel_attempt_id) {
+    const { count, error: attemptReadError } = await service
+     .from('pos_fiuu_vt_attempts')
+     .select('id', { count: 'exact', head: true })
+     .eq('payment_id', payment.id);
+    if (!attemptReadError && count === 0) {
+     const { data: parked, error: parkError } = await service.rpc(
+      'park_pos_fiuu_vt_status_retry_limit', {
+       p_payment_id: payment.id,
+       p_actor_id: profile.id,
+       p_device_id: officialDevice.id,
+       p_enrollment_generation: officialDevice.enrollmentGeneration,
+      },
+     );
+     const result = jsonRecord(parked);
+     if (!parkError && result?.outcome === 'QUARANTINED'
+      && result.payment_id === payment.id && result.payment_status === 'QUARANTINED'
+      && result.review_state === 'PROVIDER_ERROR_REVIEW'
+      && result.cashier_lane_released === true) {
+      // No native attempt was allocated. Instruct the client to read the
+      // original payment and run normal callback drain, not launch STATUS.
+      return NextResponse.json({
+       error: 'QR asal diasingkan untuk semakan HQ. Tiada SALE atau VOID dihantar.',
+       mode: 'FIUU_VT_ORIGINAL_ORDER_QUARANTINED',
+      }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
+     }
+    }
+   }
    return NextResponse.json({
     error: 'Rekod pelancaran SALE tidak mencukupi untuk semakan automatik. Rujuk HQ dengan nombor pesanan asal; jangan caj semula.',
     mode: 'FIUU_VT_ORIGINAL_ORDER_REVIEW_REQUIRED',

@@ -13,6 +13,16 @@ returns `blocking_vt_payment` for the same cashier, open shift, official
 tablet enrollment and a distinct current cart. An ineligible caller is not
 given the original reference. This lookup does not call Fiuu.
 
+`POST /api/pos/qr-payments/[paymentId]/vt-attempt` accepts
+`park_unlaunched_original: true` only with a manual original-order STATUS
+check from an idle official tablet. When the existing lease refuses STATUS
+because there is no SALE, the callback grace has elapsed, and no attempt
+or payment evidence exists, the existing serialized quarantine may park
+that reference for Finance/HQ. If committed, the
+`FIUU_VT_ORIGINAL_ORDER_QUARANTINED` response has no launch attempt; the
+client re-reads the original and drains callbacks before releasing the lane.
+It does not assert a provider outcome or change the next cart.
+
 ## Laporan operasi POS
 
 - `GET /api/pos/branch-overview?branch_id=<uuid>` returns the current kiosk
