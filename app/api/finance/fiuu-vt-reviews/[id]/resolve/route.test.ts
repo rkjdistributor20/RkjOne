@@ -71,4 +71,46 @@ describe('POST /api/finance/fiuu-vt-reviews/[id]/resolve', () => {
  expect(response.status).toBe(403);
  expect(mocks.createAdminClient).not.toHaveBeenCalled();
  });
+
+ const captured = {
+  outcome: 'CONFIRMED_CHARGED',
+  providerTransactionId: '1234567890',
+  notes: 'Pengesahan daripada portal merchant asal.',
+  portalCapture: {
+   orderId: `RKJ_${PAYMENT_ID.replaceAll('-', '')}`,
+   amountRm: 10,
+   paidAtMyt: '2026-11-01 10:19:26',
+  },
+ };
+
+ it('sends exact Portal evidence and MYT converted to the finance-only atomic resolver', async () => {
+  const response = await invoke(captured);
+  expect(response.status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('resolve_pos_fiuu_vt_portal_capture', {
+   p_payment_id: PAYMENT_ID,
+   p_actor_id: PROFILE.id,
+   p_order_id: captured.portalCapture.orderId,
+   p_provider_transaction_id: captured.providerTransactionId,
+   p_amount_rm: 10,
+   p_provider_paid_at: '2026-11-01T02:19:26.000Z',
+   p_notes: captured.notes,
+  });
+ });
+
+ it.each([
+  { outcome: 'CONFIRMED_NOT_CHARGED' },
+  { portalCapture: { ...captured.portalCapture, orderId: 'RKJ_WRONG' } },
+  { portalCapture: { ...captured.portalCapture, amountRm: 10.001 } },
+  { portalCapture: { ...captured.portalCapture, paidAtMyt: '2026-11-31 10:19:26' } },
+ ])('rejects invalid or unrelated Portal evidence without touching the database: %o', async (patch) => {
+  expect((await invoke({ ...captured, ...patch })).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+ });
+
+ it('does not fall back to weaker resolution if the atomic match is rejected', async () => {
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001' } });
+  expect((await invoke(captured)).status).toBe(409);
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+ });
 });

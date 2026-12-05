@@ -19,6 +19,17 @@ type ResolveRpcClient = {
  p_notes: string;
  }) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 };
+type PortalCaptureRpcClient = {
+ rpc: (name: 'resolve_pos_fiuu_vt_portal_capture', args: {
+  p_payment_id: string;
+  p_actor_id: string;
+  p_order_id: string;
+  p_provider_transaction_id: string;
+  p_amount_rm: number;
+  p_provider_paid_at: string;
+  p_notes: string;
+ }) => PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+};
 
 export async function POST(
  request: Request,
@@ -38,6 +49,7 @@ export async function POST(
  outcome?: string;
  providerTransactionId?: string | null;
  notes?: string;
+  portalCapture?: { orderId?: unknown; amountRm?: unknown; paidAtMyt?: unknown } | null;
  } | null;
  const outcome = typeof body?.outcome === 'string' ? body.outcome.trim() as ResolveOutcome : undefined;
  const notes = typeof body?.notes === 'string' ? body.notes.trim() : '';
@@ -55,6 +67,42 @@ export async function POST(
  if (!providerTransactionId || !PROVIDER_TRANSACTION_ID_PATTERN.test(providerTransactionId)) {
  return NextResponse.json({ error: 'ID transaksi penyedia yang sah diperlukan' }, { status: 400 });
  }
+ }
+
+ if (body?.portalCapture !== undefined) {
+  const evidence = body.portalCapture;
+  const expectedOrder = `RKJ_${id.replaceAll('-', '').toUpperCase()}`;
+  const paidAtMyt = evidence?.paidAtMyt;
+  const amount = evidence?.amountRm;
+  if (outcome !== 'CONFIRMED_CHARGED' || !providerTransactionId
+   || !/^[0-9]{6,30}$/.test(providerTransactionId)
+   || evidence?.orderId !== expectedOrder
+   || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0
+   || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6
+   || typeof paidAtMyt !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(paidAtMyt)) {
+   return NextResponse.json({ error: 'Padankan rujukan, amaun, ID Fiuu dan masa Captured MYT yang tepat.' }, { status: 400 });
+  }
+  const captured = new Date(`${paidAtMyt.replace(' ', 'T')}+08:00`);
+  if (!Number.isFinite(captured.getTime()) || captured.getTime() > Date.now()
+   || new Date(captured.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ') !== paidAtMyt) {
+   return NextResponse.json({ error: 'Masa Captured MYT tidak sah.' }, { status: 400 });
+  }
+  const db = createAdminClient() as unknown as PortalCaptureRpcClient;
+  const { data, error } = await db.rpc('resolve_pos_fiuu_vt_portal_capture', {
+   p_payment_id: id,
+   p_actor_id: profile.id,
+   p_order_id: expectedOrder,
+   p_provider_transaction_id: providerTransactionId,
+   p_amount_rm: amount,
+   p_provider_paid_at: captured.toISOString(),
+   p_notes: notes,
+  });
+  if (error || !data) {
+   return NextResponse.json({
+    error: 'Padanan tidak disimpan. Semak bukti Fiuu, keadaan syif asal dan kemungkinan rekod pendua. Jangan caj semula.',
+   }, { status: 409 });
+  }
+  return NextResponse.json({ result: data });
  }
 
  const db = createAdminClient() as unknown as ResolveRpcClient;

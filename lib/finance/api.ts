@@ -193,6 +193,7 @@ export async function resolveFiuuVtReview(
  outcome: FiuuVtReviewResolutionOutcome;
  providerTransactionId?: string;
  notes: string;
+  portalCapture?: { orderId: string; amountRm: number; paidAtMyt: string };
  }) {
  return fetchJson<{ result: unknown }>(`/api/finance/fiuu-vt-reviews/${id}/resolve`, {
  method: 'POST',

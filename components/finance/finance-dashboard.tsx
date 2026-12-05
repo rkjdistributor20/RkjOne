@@ -326,12 +326,27 @@ export function FinanceDashboard() {
  async function handleFiuuVtResolution(
  review: FiuuVtProviderErrorReview,
  outcome: FiuuVtReviewResolutionOutcome) {
- if (review.status !== 'QUARANTINED') return;
+ if (review.status !== 'QUARANTINED' && outcome !== 'CONFIRMED_CHARGED') return;
  let providerTransactionId: string | undefined;
+ let portalCapture: { orderId: string; amountRm: number; paidAtMyt: string } | undefined;
  if (outcome === 'CONFIRMED_CHARGED') {
  providerTransactionId = window.prompt(
  'Masukkan ID transaksi Fiuu yang telah disahkan. Jangan teruskan tanpa bukti penyedia.')?.trim();
  if (!providerTransactionId) return;
+ }
+ if (review.status === 'PENDING') {
+ const orderId = window.prompt('Masukkan Order ID rujukan asal yang berstatus Captured pada portal Fiuu.')?.trim();
+ if (!orderId) return;
+ const amountText = window.prompt('Masukkan amaun bil dalam RM seperti pada portal Fiuu (contoh 10.00).')?.trim();
+ if (!amountText || !/^\d+(\.\d{1,2})?$/.test(amountText)) return;
+ const paidAtMyt = window.prompt('Masukkan Paid On dari portal Fiuu (MYT, format YYYY-MM-DD HH:mm:ss).')?.trim();
+ if (!paidAtMyt) return;
+ if (orderId !== review.order_id || Number(amountText) !== Number(review.amount_rm)
+  || providerTransactionId !== review.provider_transaction_id) {
+ toast.error('Bukti portal tidak sepadan dengan pesanan asal.');
+ return;
+ }
+ portalCapture = { orderId, amountRm: Number(amountText), paidAtMyt };
  }
 
  const notes = window.prompt(
@@ -356,6 +371,7 @@ export function FinanceDashboard() {
  outcome,
  providerTransactionId,
  notes,
+ portalCapture,
  });
  const queue = await fetchFiuuVtReviews();
  setFiuuVtReviews(queue.reviews);
@@ -721,10 +737,18 @@ export function FinanceDashboard() {
  </details>)}
 
  {review.status === 'PENDING' ? (
- <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
+ <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
+ <p>
  POS menerima respons SALE tetapi semakan STATUS gagal. Semak rujukan asal dalam sejarah Fiuu VT.
- Bayaran belum muktamad, tiada pembatalan disahkan dan laluan QR asal tidak dilepaskan oleh semakan ini.
+ Gunakan padanan hanya jika portal menunjukkan Captured bagi rujukan yang sama. Tiada caj baharu dibuat.
  </p>
+ {review.order_id && review.provider_transaction_id && (
+ <Button size="sm" variant="outline" disabled={resolvingReviewId === review.id}
+  onClick={() => void handleFiuuVtResolution(review, 'CONFIRMED_CHARGED')}>
+  Padankan Caj Captured
+ </Button>
+ )}
+ </div>
  ) : (
  <div className="mt-3 flex flex-wrap gap-2">
  <Button
