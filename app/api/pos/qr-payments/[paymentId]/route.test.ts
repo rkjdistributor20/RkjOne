@@ -140,6 +140,32 @@ describe('Fiuu OPA reported recovery', () => {
   });
  });
 
+ it.each([
+  ['STATUS offline', { fiuu_vt_provider_error_code: '-100' }, true],
+  ['SALE offline', { provider_result: { kind: 'ERROR', opType: 'SALE', errorCode: '-100' } }, true],
+  ['other STATUS error', { fiuu_vt_provider_error_code: '5000' }, false],
+  ['VOID offline', { provider_result: { kind: 'ERROR', opType: 'VOID', errorCode: '-100' } }, false],
+  ['cashier already released', { fiuu_vt_provider_error_code: '-100', fiuu_vt_cashier_released_at: '2026-12-05T08:00:00Z' }, false],
+  ['HQ review', { fiuu_vt_provider_error_code: '-100', fiuu_vt_review_required: true }, false],
+ ])('exposes only an actionable offline pause: %s', async (_reason, overrides, paused) => {
+  const query = {
+   select: vi.fn(),
+   eq: vi.fn(),
+   maybeSingle: vi.fn().mockResolvedValue({ data: { ...payment('PENDING', 'fiuu_vt'), ...overrides }, error: null }),
+  };
+  query.select.mockReturnValue(query);
+  query.eq.mockReturnValue(query);
+  const rpc = vi.fn();
+  mocks.createAdminClient.mockReturnValue({ from: vi.fn().mockReturnValue(query), rpc });
+
+  const response = await GET(new Request(`http://localhost/api/pos/qr-payments/${PAYMENT_ID}`),
+   { params: Promise.resolve({ paymentId: PAYMENT_ID }) });
+  const body = await response.json();
+  expect(body.payment).toMatchObject({ status: 'PENDING', fiuu_vt_status_offline: paused });
+  expect(body.payment).not.toHaveProperty('provider_result');
+  expect(rpc).not.toHaveBeenCalled();
+ });
+
  it('never fabricates REPORTED when a stored STATUS success cannot be recovered', async () => {
   const pending = {
    ...payment('PENDING', 'fiuu_vt'),

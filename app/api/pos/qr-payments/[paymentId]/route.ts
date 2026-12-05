@@ -18,6 +18,10 @@ import { recoverReportedFiuuVtPayment } from '@/lib/pos/fiuu-vt-reliability';
 
 export const maxDuration = 100;
 
+function providerResultRecord(value: Json | null): Record<string, unknown> | null {
+ return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
 function sanitizedCloudEcrResult(result: FiuuCloudEcrResponse): Json {
  return {
   transType: result.transType,
@@ -45,7 +49,7 @@ export async function GET(
  const { paymentId } = await context.params;
  const service = createAdminClient();
  const paymentSelect =
-  'id, branch_id, shift_id, amount_rm, status, provider, gateway_ref, paid_at, transaction_id, expires_at, created_by, provider_result, provider_order_id, provider_transaction_id, provider_sale_reported_at, provider_status_checked_at, fiuu_vt_review_required, fiuu_vt_reconciliation_state, fiuu_vt_cancel_requested_at, fiuu_vt_cashier_released_at, sale_payload' as const;
+  'id, branch_id, shift_id, amount_rm, status, provider, gateway_ref, paid_at, transaction_id, expires_at, created_by, provider_result, provider_order_id, provider_transaction_id, provider_sale_reported_at, provider_status_checked_at, fiuu_vt_provider_error_code, fiuu_vt_review_required, fiuu_vt_reconciliation_state, fiuu_vt_cancel_requested_at, fiuu_vt_cashier_released_at, sale_payload' as const;
  const initial = await service.from('pos_online_payments').select(paymentSelect)
   .eq('id', paymentId).eq('organization_id', profile.organization_id).maybeSingle();
 
@@ -176,10 +180,7 @@ export async function GET(
   if (!refreshed.error && refreshed.data) data = refreshed.data;
  }
 
- const providerResult = data.provider_result && typeof data.provider_result === 'object'
-  && !Array.isArray(data.provider_result)
-  ? data.provider_result as Record<string, unknown>
-  : null;
+ const providerResult = providerResultRecord(data.provider_result);
  const hasStoredVtSuccess = data.provider === 'fiuu_vt'
   && data.status === 'PENDING'
   && providerResult?.opType === 'STATUS'
@@ -213,6 +214,7 @@ export async function GET(
   result = receipt?.receipt_data ?? null;
  }
 
+ const latestProviderResult = providerResultRecord(payment.provider_result);
  return NextResponse.json({
   payment: {
    id: payment.id,
@@ -231,6 +233,13 @@ export async function GET(
    fiuu_vt_reconciliation_state: payment.fiuu_vt_reconciliation_state,
    fiuu_vt_cancel_requested_at: payment.fiuu_vt_cancel_requested_at,
    fiuu_vt_cashier_released_at: payment.fiuu_vt_cashier_released_at,
+   // Expose only the retry signal, not the provider callback payload.
+   fiuu_vt_status_offline: payment.provider === 'fiuu_vt'
+    && payment.status === 'PENDING'
+    && !payment.fiuu_vt_review_required && !payment.fiuu_vt_cashier_released_at
+    && (payment.fiuu_vt_provider_error_code === '-100'
+     || (latestProviderResult?.kind === 'ERROR' && latestProviderResult?.opType === 'SALE'
+      && latestProviderResult?.errorCode === '-100')),
    cancellation_phase: payment.status === 'CANCELLED'
     ? 'CANCELLED_CONFIRMED'
     : payment.fiuu_vt_cancel_requested_at

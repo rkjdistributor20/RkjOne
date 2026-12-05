@@ -12,6 +12,10 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   check after callback grace: zero provider operations, one audited HQ review,
   no receipt, and an unchanged next cart. Fresh intents, any attempt record,
   active native work or new provider evidence must not take this path.
+- A recorded Fiuu VT SALE/STATUS offline error (`-100`) must preserve the
+  payment and pause automatic STATUS, including after refresh. Test one
+  deliberate STATUS after reconnection, duplicate callbacks and late payment
+  confirmation; the offline pause must not allocate a SALE or clear a cart.
 
 ## Menu Pelbagai
 

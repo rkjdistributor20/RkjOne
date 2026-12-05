@@ -308,6 +308,22 @@ describe('Fiuu VT cashier flow', () => {
   expect(polling.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(polling.indexOf('vtManualStatusPaymentIdRef.current === qrPayment.id'));
  });
 
+ it('pauses Fiuu transport-offline polling without changing payment or blocking a deliberate STATUS', () => {
+  const callback = paymentDialog.slice(paymentDialog.indexOf('const processFiuuVtResult'), paymentDialog.indexOf('const runActiveQrStatusCheck'));
+  const error = callback.indexOf("result.opType !== 'VOID' && result.errorCode === '-100'");
+  const automatic = callback.indexOf("if (response.next_action === 'CHECK_STATUS')");
+  expect(error).toBeGreaterThan(0);
+  expect(error).toBeLessThan(automatic);
+  const pause = callback.slice(error, automatic);
+  expect(pause).toContain('vtOfflineStatusPaymentIdRef.current = callbackPaymentId');
+  expect(pause).toContain('processNextQueuedResult()');
+  expect(pause).not.toMatch(/launchTrackedFiuuVt|clearCart|return.*FAILED/);
+  const checks = paymentDialog.slice(paymentDialog.indexOf('const runActiveQrStatusCheck'), paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease'));
+  expect(checks).toMatch(/await reconcileQrPayment\(qrPayment\);\s+if \(!shouldLaunchFiuuVtStatusAfterReconcile\(serverStatus\)\) return;\s+if \(!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id\) return;/);
+  expect(paymentDialog).toContain('response.payment.fiuu_vt_status_offline');
+  expect(paymentDialog).toMatch(/onClick=\{\(\) => void checkActiveQrStatus\(true, true\)\}[\s\S]*?Semak sekarang/);
+ });
+
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {
   const start = paymentDialog.indexOf("if (response.next_action === 'AUTO_CONFIRMATION')");
   const end = paymentDialog.indexOf("if (response.payment.status === 'PAID')", start);

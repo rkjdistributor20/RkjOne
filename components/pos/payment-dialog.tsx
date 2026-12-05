@@ -184,6 +184,8 @@ type FiuuVtCancellationPaymentIdentity = Pick<
 >;
 
 const FIUU_VT_STATUS_RETRY_MS = 25_000;
+const FIUU_VT_OFFLINE_STATUS_NOTICE =
+ 'Fiuu VT melaporkan sambungan internet terputus. Selepas sambungan pulih, semak status rujukan asal sekali sahaja. Jangan caj semula.';
 const FIUU_VT_QUEUE_QUIESCENCE_MS = 250;
 const FIUU_VT_NATIVE_RELEASE_WINDOW_MS = 90_000;
 const FIUU_VT_CLEANUP_UI_TIMEOUT_MS = 30_000;
@@ -728,6 +730,7 @@ export function PaymentDialog({
  const [vtPrelaunchFailure, setVtPrelaunchFailure] = useState<FiuuVtPrelaunchFailure | null>(null);
  const vtOperationRetryAtRef = useRef(0);
  const vtManualStatusPaymentIdRef = useRef<string | null>(null);
+ const vtOfflineStatusPaymentIdRef = useRef<string | null>(null);
  const vtNativeCleanupInFlightRef = useRef(new Map<string, Promise<FiuuVtRecoveryOutcome>>());
  const vtCurrentCartRetirementRef = useRef(new Map<string, FiuuVtCartRetirementLatch>());
  const vtCartRetiredPendingReleaseRef = useRef(new Set<string>());
@@ -1119,6 +1122,7 @@ export function PaymentDialog({
 	statusCheckInFlightRef.current = null;
 	vtOperationRetryAtRef.current = 0;
 	vtManualStatusPaymentIdRef.current = null;
+	vtOfflineStatusPaymentIdRef.current = null;
 	vtCashierReleasedPaymentRef.current = null;
 	vtNativeReleaseWindowRef.current = null;
 	}, [resetFiuuVtCallbackDrain]);
@@ -2464,6 +2468,16 @@ export function PaymentDialog({
      return status;
     }
     if (!vtReviewRequiredRef.current) setVtReviewRequired(false);
+    if (activePayment.integration === 'vt_app' && response.payment.fiuu_vt_status_offline) {
+     // Rehydrate after a reload or lost callback response. A healthy link to
+     // RKJ does not show that the separate Fiuu VT app is back online.
+     vtOfflineStatusPaymentIdRef.current = activePayment.id;
+     setQrPollError(FIUU_VT_OFFLINE_STATUS_NOTICE);
+     return status;
+    }
+    if (vtOfflineStatusPaymentIdRef.current === activePayment.id) {
+     vtOfflineStatusPaymentIdRef.current = null;
+    }
    if (status !== 'PENDING'
     || (!activePayment.recoveryOnly && vtManualStatusPaymentIdRef.current !== activePayment.id)) {
     setQrPollError(null);
@@ -2759,6 +2773,15 @@ export function PaymentDialog({
     setQrPollError(response.warning
      ?? 'Callback Fiuu VT bercanggah dan telah dikunci untuk semakan HQ. Jangan ulang bayaran pelanggan.');
     toast.warning('Transaksi dikunci untuk semakan HQ; callback bercanggah tidak digunakan.');
+    const queueOutcome = await processNextQueuedResult();
+    if (queueOutcome === 'empty') verifyDrainAfterCallback = true;
+    return;
+   }
+   if ((response.next_action === 'CHECK_STATUS' || response.next_action === 'CHECK_STATUS_LATER')
+    && isFiuuVtErrorResult(result) && result.opType !== 'VOID' && result.errorCode === '-100') {
+    vtOfflineStatusPaymentIdRef.current = callbackPaymentId;
+    setVtStatusRetryPending(false);
+    setQrPollError(FIUU_VT_OFFLINE_STATUS_NOTICE);
     const queueOutcome = await processNextQueuedResult();
     if (queueOutcome === 'empty') verifyDrainAfterCallback = true;
     return;
@@ -3199,6 +3222,10 @@ export function PaymentDialog({
     await reconcileQrPayment(qrPayment);
     return;
    }
+   if (!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id) {
+    await reconcileQrPayment(qrPayment);
+    return;
+   }
    const originalOrderCheck = qrPayment.recoveryOnly || (cashierRequested && qrDisplayExpired
     && qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0);
    const operationWaitMs = vtOperationRetryAtRef.current - Date.now();
@@ -3251,6 +3278,7 @@ export function PaymentDialog({
      // of waiting for the original SALE callback until QR expiry.
      const serverStatus = await reconcileQrPayment(qrPayment);
      if (!shouldLaunchFiuuVtStatusAfterReconcile(serverStatus)) return;
+     if (!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id) return;
      if (vtCashierReleasedPaymentRef.current === qrPayment.id) {
       storeDeferredFiuuVtNativeCleanup(nativeCleanupKey, qrPayment.providerOrderId);
       await completeFiuuVtCashierCleanup(qrPayment.providerOrderId);
@@ -3934,6 +3962,10 @@ export function PaymentDialog({
        return;
       }
       if (vtManualStatusPaymentIdRef.current === qrPayment.id) {
+       await reconcileQrPayment(qrPayment);
+       return;
+      }
+      if (vtOfflineStatusPaymentIdRef.current === qrPayment.id) {
        await reconcileQrPayment(qrPayment);
        return;
       }
@@ -5354,7 +5386,7 @@ export function PaymentDialog({
          variant="outline"
          className="h-12 gap-2 font-semibold"
          disabled={checkingQrStatus}
-         onClick={() => void checkActiveQrStatus()}
+         onClick={() => void checkActiveQrStatus(true, true)}
         >
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
          Semak sekarang

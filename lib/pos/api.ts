@@ -705,6 +705,7 @@ export async function fetchPosQrPayment(paymentId: string) {
   fiuu_vt_reconciliation_state: string | null;
   fiuu_vt_cancel_requested_at: string | null;
   fiuu_vt_cashier_released_at: string | null;
+  fiuu_vt_status_offline: boolean;
   cancellation_phase: 'NONE' | 'CANCEL_REQUESTED' | 'CANCELLED_CONFIRMED' | 'TERMINAL';
   cart_fingerprint: string | null;
  };
