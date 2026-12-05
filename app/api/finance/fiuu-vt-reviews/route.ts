@@ -83,6 +83,8 @@ export async function GET(request: Request) {
  const scope = () => db.from('pos_online_payments').select(REVIEW_COLUMNS, { count: 'exact' })
   .eq('organization_id', profile.organization_id)
   .eq('provider', 'fiuu_vt');
+ const now = Date.now();
+ const recentSaleError = new Date(now - 24 * 60 * 60 * 1000).toISOString();
 
  const [quarantine, awaitingProvider] = await Promise.all([
   scope()
@@ -90,14 +92,17 @@ export async function GET(request: Request) {
    .eq('fiuu_vt_review_required', true)
    .order('created_at', { ascending: true })
    .limit(limit),
-  // Visibility only. A SALE callback paired with STATUS errors is not proof
-  // of payment or cancellation. Do not release the lane or offer resolution
-  // on this state; the live provider result may still arrive.
+  // Visibility only. A SALE error with no later result is not proof the
+  // customer was not charged. Give HQ the original reference before the
+  // cashier sends it to quarantine; never release the lane from this read.
   scope()
    .eq('status', 'PENDING')
-   .not('provider_sale_reported_at', 'is', null)
-   .gt('fiuu_vt_provider_error_count', 0)
-   .lte('expires_at', new Date().toISOString())
+   .eq('fiuu_vt_review_required', false)
+   .or([
+    'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0)',
+    `and(provider_sale_reported_at.is.null,provider_result->>opType.eq.SALE,provider_result->>errorCode.not.is.null,created_at.gte.${recentSaleError})`,
+   ].join(','))
+   .lte('expires_at', new Date(now).toISOString())
    .is('paid_at', null)
    .is('transaction_id', null)
    .is('fiuu_vt_cashier_released_at', null)

@@ -5278,6 +5278,13 @@ export function PaymentDialog({
     ) : qrStatus === 'PENDING' || qrStatus === 'PAID' ? (
      qrStatus === 'PENDING' && qrDisplayExpired ? (
        <div className="flex w-full flex-col gap-2">
+        {qrPayment.integration === 'vt_app' && (
+         <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+          QR tamat tempoh, tetapi keputusan bayaran belum diketahui. Jangan minta pelanggan bayar semula.
+          Jika pelanggan tidak lagi mengimbas, “Semak &amp; lepaskan” boleh mengasingkan rekod asal
+          untuk HQ apabila selamat, tanpa meminta pembatalan baharu.
+         </p>
+        )}
         <Button
          type="button"
          className="h-12 w-full gap-2 rounded-xl bg-amber-500 font-bold text-amber-950 hover:bg-amber-600"

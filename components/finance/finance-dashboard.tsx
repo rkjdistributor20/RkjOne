@@ -724,10 +724,20 @@ export function FinanceDashboard() {
 
  {review.status === 'PENDING' ? (
  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
+ {review.last_provider_evidence?.operation === 'SALE'
+  && review.last_provider_evidence.error_code
+  && !review.provider_transaction_id ? (
+ <p>
+ QR telah tamat tanpa keputusan bayaran muktamad. Semak pesanan asal dalam sejarah Fiuu VT.
+ Jika tiada pelanggan sedang mengimbas, gunakan “Semak &amp; lepaskan” pada tablet asal
+ untuk pengasingan rasmi jika selamat. Jangan minta pelanggan bayar semula.
+ </p>
+ ) : (
  <p>
  POS menerima respons SALE tetapi semakan STATUS gagal. Semak rujukan asal dalam sejarah Fiuu VT.
  Gunakan padanan hanya jika portal menunjukkan Captured bagi rujukan yang sama. Tiada caj baharu dibuat.
  </p>
+ )}
  {review.order_id && review.provider_transaction_id && (
  <Button size="sm" variant="outline" disabled={resolvingReviewId === review.id}
   onClick={() => setPortalCaptureReview(review)}>

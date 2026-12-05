@@ -20,14 +20,13 @@ function reviewQuery(rows: Record<string, unknown>[], count = rows.length) {
  const query = {
  select: vi.fn(),
   eq: vi.fn(),
-  not: vi.fn(),
-  gt: vi.fn(),
+  or: vi.fn(),
   lte: vi.fn(),
   is: vi.fn(),
  order: vi.fn(),
   limit: vi.fn(async () => ({ data: rows, error: null, count })),
  };
- for (const method of ['select', 'eq', 'not', 'gt', 'lte', 'is', 'order'] as const) {
+ for (const method of ['select', 'eq', 'or', 'lte', 'is', 'order'] as const) {
   query[method].mockReturnValue(query);
  }
  return query;
@@ -113,12 +112,39 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
   expect(awaitingQuery.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
   expect(awaitingQuery.eq).toHaveBeenCalledWith('provider', 'fiuu_vt');
   expect(awaitingQuery.eq).toHaveBeenCalledWith('status', 'PENDING');
-  expect(awaitingQuery.not).toHaveBeenCalledWith('provider_sale_reported_at', 'is', null);
-  expect(awaitingQuery.gt).toHaveBeenCalledWith('fiuu_vt_provider_error_count', 0);
+  expect(awaitingQuery.eq).toHaveBeenCalledWith('fiuu_vt_review_required', false);
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining(
+   'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0)',
+  ));
   expect(awaitingQuery.lte).toHaveBeenCalledWith('expires_at', expect.any(String));
   for (const field of ['paid_at', 'transaction_id', 'fiuu_vt_cashier_released_at']) {
    expect(awaitingQuery.is).toHaveBeenCalledWith(field, null);
   }
+ });
+
+ it('shows an expired recent SALE error that has no provider transaction ID', async () => {
+  const { admin, awaitingQuery } = adminWithRows([], [{
+   id: '55555555-5555-4555-8555-555555555555',
+   status: 'PENDING',
+   provider_order_id: 'RKJ_ORIGINAL',
+   provider_transaction_id: null,
+   provider_result: { opType: 'SALE', errorCode: '310', errorMessage: 'not disclosed' },
+   branch: { branch_code: 'BR003', branch_name: 'Semanggul Utara' },
+  }]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews'));
+  expect(await response.json()).toMatchObject({
+   pending_count: 1,
+   reviews: [{
+    status: 'PENDING',
+    order_id: 'RKJ_ORIGINAL',
+    provider_transaction_id: null,
+    last_provider_evidence: { operation: 'SALE', error_code: '310', status_code: null },
+   }],
+  });
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringMatching(
+   /and\(provider_sale_reported_at\.is\.null,provider_result->>opType\.eq\.SALE,provider_result->>errorCode\.not\.is\.null,created_at\.gte\.[^)]+\)/,
+  ));
  });
 
  it('does not duplicate a payment seen on both sides of a quarantine transition', async () => {
