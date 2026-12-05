@@ -6,6 +6,27 @@ import type { Json } from '@/types/database';
 const REVIEW_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'FINANCE']);
 const SENSITIVE_KEY_PATTERN = /(secret|password|token|credential|authorization|signature|api[_-]?key)/i;
 
+const REVIEW_COLUMNS = `
+ id,
+ amount_rm,
+ status,
+ provider_order_id,
+ created_at,
+ fiuu_vt_provider_error_code,
+ fiuu_vt_provider_error_count,
+ fiuu_vt_provider_error_at,
+ fiuu_vt_reconciliation_state,
+ fiuu_vt_review_evidence,
+ provider_transaction_id,
+ provider_result,
+ provider_confirmed_at,
+ provider_confirmed_by,
+ paid_at,
+ failed_at,
+ transaction_id,
+ branch:branches(branch_code, branch_name)
+`;
+
 function providerEvidenceSummary(value: Json | null | undefined) {
  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
  const operation = value.opType;
@@ -59,40 +80,44 @@ export async function GET(request: Request) {
  ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 100)
  : 100;
  const db = createAdminClient();
- const { data, error, count } = await db
- .from('pos_online_payments')
- .select(`
- id,
- amount_rm,
- status,
- provider_order_id,
- created_at,
- fiuu_vt_provider_error_code,
- fiuu_vt_provider_error_count,
- fiuu_vt_provider_error_at,
- fiuu_vt_reconciliation_state,
- fiuu_vt_review_evidence,
- provider_transaction_id,
- provider_result,
- provider_confirmed_at,
- provider_confirmed_by,
- paid_at,
- failed_at,
- transaction_id,
- branch:branches(branch_code, branch_name)
- `, { count: 'exact' })
- .eq('organization_id', profile.organization_id)
- .eq('provider', 'fiuu_vt')
- .eq('status', 'QUARANTINED')
- .eq('fiuu_vt_review_required', true)
- .order('created_at', { ascending: true })
- .limit(limit);
+ const scope = () => db.from('pos_online_payments').select(REVIEW_COLUMNS, { count: 'exact' })
+  .eq('organization_id', profile.organization_id)
+  .eq('provider', 'fiuu_vt');
 
- if (error) {
+ const [quarantine, awaitingProvider] = await Promise.all([
+  scope()
+   .eq('status', 'QUARANTINED')
+   .eq('fiuu_vt_review_required', true)
+   .order('created_at', { ascending: true })
+   .limit(limit),
+  // Visibility only. A SALE callback paired with STATUS errors is not proof
+  // of payment or cancellation. Do not release the lane or offer resolution
+  // on this state; the live provider result may still arrive.
+  scope()
+   .eq('status', 'PENDING')
+   .not('provider_sale_reported_at', 'is', null)
+   .gt('fiuu_vt_provider_error_count', 0)
+   .lte('expires_at', new Date().toISOString())
+   .is('paid_at', null)
+   .is('transaction_id', null)
+   .is('fiuu_vt_cashier_released_at', null)
+   .order('created_at', { ascending: true })
+   .limit(Math.max(1, Math.floor(limit / 2))),
+ ]);
+
+ if (quarantine.error || awaitingProvider.error) {
  return NextResponse.json({ error: 'Gagal memuatkan semakan Fiuu VT' }, { status: 500 });
  }
 
- const reviews = (data ?? []).map((row) => ({
+ // Parallel reads may straddle the transition to quarantine. Prefer the
+ // quarantine row on a duplicate, and never show the same order twice.
+ const quarantinedRows = quarantine.data ?? [];
+ const awaitingRows = awaitingProvider.data ?? [];
+ const quarantinedIds = new Set(quarantinedRows.map((row) => row.id));
+ const overlaps = awaitingRows.filter((row) => quarantinedIds.has(row.id)).length;
+ const rows = [...awaitingRows.filter((row) => !quarantinedIds.has(row.id)), ...quarantinedRows]
+  .slice(0, limit);
+ const reviews = rows.map((row) => ({
  id: row.id,
  amount_rm: row.amount_rm,
  status: row.status,
@@ -115,7 +140,11 @@ export async function GET(request: Request) {
  branch: Array.isArray(row.branch) ? (row.branch[0] ?? null) : row.branch,
  }));
 
- return NextResponse.json({ reviews, pending_count: count ?? reviews.length }, {
+ return NextResponse.json({
+  reviews,
+  pending_count: (quarantine.count ?? quarantinedRows.length)
+   + (awaitingProvider.count ?? awaitingRows.length) - overlaps,
+ }, {
  headers: { 'Cache-Control': 'private, no-store' },
  });
 }

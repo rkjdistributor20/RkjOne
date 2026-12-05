@@ -16,18 +16,28 @@ const PROFILE = {
  role: 'FINANCE',
 };
 
-function adminWithRows(rows: Record<string, unknown>[]) {
- const eq = vi.fn();
+function reviewQuery(rows: Record<string, unknown>[], count = rows.length) {
  const query = {
  select: vi.fn(),
- eq,
+  eq: vi.fn(),
+  not: vi.fn(),
+  gt: vi.fn(),
+  lte: vi.fn(),
+  is: vi.fn(),
  order: vi.fn(),
- limit: vi.fn(async () => ({ data: rows, error: null })),
+  limit: vi.fn(async () => ({ data: rows, error: null, count })),
  };
- query.select.mockReturnValue(query);
- eq.mockReturnValue(query);
- query.order.mockReturnValue(query);
- return { admin: { from: vi.fn(() => query) }, query };
+ for (const method of ['select', 'eq', 'not', 'gt', 'lte', 'is', 'order'] as const) {
+  query[method].mockReturnValue(query);
+ }
+ return query;
+}
+
+function adminWithRows(rows: Record<string, unknown>[], awaitingRows: Record<string, unknown>[] = []) {
+ const query = reviewQuery(rows);
+ const awaitingQuery = reviewQuery(awaitingRows);
+ const from = vi.fn().mockReturnValueOnce(query).mockReturnValueOnce(awaitingQuery);
+ return { admin: { from }, query, awaitingQuery };
 }
 
 describe('GET /api/finance/fiuu-vt-reviews', () => {
@@ -36,7 +46,7 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
  mocks.getCurrentProfile.mockResolvedValue(PROFILE);
  });
 
- it('returns only the organization-scoped unresolved quarantine queue and redacts secrets', async () => {
+ it('preserves the organization-scoped quarantine queue and redacts secrets', async () => {
  const { admin, query } = adminWithRows([{
  id: '33333333-3333-4333-8333-333333333333',
  amount_rm: 2.5,
@@ -74,6 +84,52 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
  expect(query.eq).toHaveBeenCalledWith('provider', 'fiuu_vt');
  expect(query.eq).toHaveBeenCalledWith('status', 'QUARANTINED');
  expect(query.eq).toHaveBeenCalledWith('fiuu_vt_review_required', true);
+ });
+
+ it('exposes expired locked SALE with STATUS errors to HQ without changing the payment', async () => {
+  const { admin, awaitingQuery } = adminWithRows([], [{
+   id: '44444444-4444-4444-8444-444444444444',
+   status: 'PENDING',
+   provider_order_id: 'RKJ_AWAITING_PROVIDER',
+   provider_transaction_id: 'TX-MATCH-ONLY',
+   fiuu_vt_provider_error_count: 3,
+   fiuu_vt_reconciliation_state: null,
+   fiuu_vt_review_evidence: null,
+   provider_result: { opType: 'STATUS', errorCode: '-100' },
+   branch: { branch_code: 'BR010', branch_name: 'Plaza' },
+  }]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews'));
+  expect(await response.json()).toMatchObject({
+   pending_count: 1,
+   reviews: [{
+    status: 'PENDING',
+    review_state: null,
+    automatic_status_matched: false,
+    order_id: 'RKJ_AWAITING_PROVIDER',
+    last_provider_evidence: { operation: 'STATUS', error_code: '-100' },
+   }],
+  });
+  expect(awaitingQuery.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
+  expect(awaitingQuery.eq).toHaveBeenCalledWith('provider', 'fiuu_vt');
+  expect(awaitingQuery.eq).toHaveBeenCalledWith('status', 'PENDING');
+  expect(awaitingQuery.not).toHaveBeenCalledWith('provider_sale_reported_at', 'is', null);
+  expect(awaitingQuery.gt).toHaveBeenCalledWith('fiuu_vt_provider_error_count', 0);
+  expect(awaitingQuery.lte).toHaveBeenCalledWith('expires_at', expect.any(String));
+  for (const field of ['paid_at', 'transaction_id', 'fiuu_vt_cashier_released_at']) {
+   expect(awaitingQuery.is).toHaveBeenCalledWith(field, null);
+  }
+ });
+
+ it('does not duplicate a payment seen on both sides of a quarantine transition', async () => {
+  const id = '44444444-4444-4444-8444-444444444444';
+  mocks.createAdminClient.mockReturnValue(adminWithRows(
+   [{ id, status: 'QUARANTINED' }], [{ id, status: 'PENDING' }],
+  ).admin);
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews'));
+  const body = await response.json();
+  expect(body.pending_count).toBe(1);
+  expect(body.reviews.map((review: { status: string }) => review.status)).toEqual(['QUARANTINED']);
  });
 
  it('rejects non-finance roles before creating a service client', async () => {

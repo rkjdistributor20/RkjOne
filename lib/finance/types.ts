@@ -120,7 +120,7 @@ export interface ManualQrPayment {
 export interface FiuuVtProviderErrorReview {
  id: string;
  amount_rm: number;
- status: 'QUARANTINED';
+ status: 'QUARANTINED' | 'PENDING';
  order_id: string | null;
  created_at: string;
  error_code: string | null;

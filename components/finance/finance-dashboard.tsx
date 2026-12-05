@@ -326,6 +326,7 @@ export function FinanceDashboard() {
  async function handleFiuuVtResolution(
  review: FiuuVtProviderErrorReview,
  outcome: FiuuVtReviewResolutionOutcome) {
+ if (review.status !== 'QUARANTINED') return;
  let providerTransactionId: string | undefined;
  if (outcome === 'CONFIRMED_CHARGED') {
  providerTransactionId = window.prompt(
@@ -660,7 +661,7 @@ export function FinanceDashboard() {
 
  {fiuuVtReviews.length === 0 ? (
  <p className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">
- Tiada transaksi Fiuu VT dalam kuarantin.
+ Tiada transaksi Fiuu VT menunggu semakan.
  </p>) : (
  <div className="space-y-3">
  {fiuuVtReviews.map((review) => (
@@ -671,7 +672,9 @@ export function FinanceDashboard() {
  <p className="font-semibold">
  {review.branch?.branch_code ?? 'Cawangan'} - {review.branch?.branch_name ?? 'Tidak diketahui'}
  </p>
- <Badge variant="destructive">KUARANTIN</Badge>
+ {review.status === 'QUARANTINED'
+ ? <Badge variant="destructive">KUARANTIN</Badge>
+ : <Badge variant="outline">MENUNGGU FIUU</Badge>}
  </div>
  <p className="font-mono text-xs">Order: {review.order_id ?? review.id}</p>
  <p className="text-xs text-muted-foreground">
@@ -717,6 +720,12 @@ export function FinanceDashboard() {
  </pre>
  </details>)}
 
+ {review.status === 'PENDING' ? (
+ <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
+ POS menerima respons SALE tetapi semakan STATUS gagal. Semak rujukan asal dalam sejarah Fiuu VT.
+ Bayaran belum muktamad, tiada pembatalan disahkan dan laluan QR asal tidak dilepaskan oleh semakan ini.
+ </p>
+ ) : (
  <div className="mt-3 flex flex-wrap gap-2">
  <Button
  size="sm"
@@ -737,7 +746,7 @@ export function FinanceDashboard() {
  <CheckCircle2 className="mr-1.5 h-4 w-4" />
  Sahkan Telah Dicaj
  </Button>
- </div>
+ </div>)}
  </div>))}
  </div>)}
  </CardContent>
