@@ -53,6 +53,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { WorkflowSopPanel } from '@/components/dashboard/workflow-sop-panel';
 import { getRoleWorkflow } from '@/lib/dashboard/role-workflows';
 import { CashCollectionControl } from '@/components/finance/cash-collection-control';
+import { FiuuPortalCaptureForm } from '@/components/finance/fiuu-portal-capture-form';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -121,6 +122,7 @@ export function FinanceDashboard() {
  const [fiuuVtReviews, setFiuuVtReviews] = useState<FiuuVtProviderErrorReview[]>([]);
  const [fiuuVtPendingCount, setFiuuVtPendingCount] = useState(0);
  const [resolvingReviewId, setResolvingReviewId] = useState<string | null>(null);
+ const [portalCaptureReview, setPortalCaptureReview] = useState<FiuuVtProviderErrorReview | null>(null);
  const [branches, setBranches] = useState<FinanceBranchOption[]>([]);
  const [loading, setLoading] = useState(true);
  const [loadError, setLoadError] = useState<string | null>(null);
@@ -326,27 +328,12 @@ export function FinanceDashboard() {
  async function handleFiuuVtResolution(
  review: FiuuVtProviderErrorReview,
  outcome: FiuuVtReviewResolutionOutcome) {
- if (review.status !== 'QUARANTINED' && outcome !== 'CONFIRMED_CHARGED') return;
+ if (review.status !== 'QUARANTINED') return;
  let providerTransactionId: string | undefined;
- let portalCapture: { orderId: string; amountRm: number; paidAtMyt: string } | undefined;
  if (outcome === 'CONFIRMED_CHARGED') {
  providerTransactionId = window.prompt(
  'Masukkan ID transaksi Fiuu yang telah disahkan. Jangan teruskan tanpa bukti penyedia.')?.trim();
  if (!providerTransactionId) return;
- }
- if (review.status === 'PENDING') {
- const orderId = window.prompt('Masukkan Order ID rujukan asal yang berstatus Captured pada portal Fiuu.')?.trim();
- if (!orderId) return;
- const amountText = window.prompt('Masukkan amaun bil dalam RM seperti pada portal Fiuu (contoh 10.00).')?.trim();
- if (!amountText || !/^\d+(\.\d{1,2})?$/.test(amountText)) return;
- const paidAtMyt = window.prompt('Masukkan Paid On dari portal Fiuu (MYT, format YYYY-MM-DD HH:mm:ss).')?.trim();
- if (!paidAtMyt) return;
- if (orderId !== review.order_id || Number(amountText) !== Number(review.amount_rm)
-  || providerTransactionId !== review.provider_transaction_id) {
- toast.error('Bukti portal tidak sepadan dengan pesanan asal.');
- return;
- }
- portalCapture = { orderId, amountRm: Number(amountText), paidAtMyt };
  }
 
  const notes = window.prompt(
@@ -371,7 +358,6 @@ export function FinanceDashboard() {
  outcome,
  providerTransactionId,
  notes,
- portalCapture,
  });
  const queue = await fetchFiuuVtReviews();
  setFiuuVtReviews(queue.reviews);
@@ -744,7 +730,7 @@ export function FinanceDashboard() {
  </p>
  {review.order_id && review.provider_transaction_id && (
  <Button size="sm" variant="outline" disabled={resolvingReviewId === review.id}
-  onClick={() => void handleFiuuVtResolution(review, 'CONFIRMED_CHARGED')}>
+  onClick={() => setPortalCaptureReview(review)}>
   Padankan Caj Captured
  </Button>
  )}
@@ -996,6 +982,22 @@ export function FinanceDashboard() {
  </TabsContent>
  </Tabs>
  </>)}
+ {portalCaptureReview && canReviewFiuuVt && (
+ <FiuuPortalCaptureForm
+  key={portalCaptureReview.id}
+  review={portalCaptureReview}
+  onClose={() => setPortalCaptureReview(null)}
+  onResolved={() => {
+   const id = portalCaptureReview.id;
+   setFiuuVtReviews((current) => current.filter((review) => review.id !== id));
+   setFiuuVtPendingCount((count) => Math.max(0, count - 1));
+   void fetchFiuuVtReviews().then((queue) => {
+    setFiuuVtReviews(queue.reviews);
+    setFiuuVtPendingCount(queue.pending_count);
+   }).catch(() => { /* The committed result remains visible even if refresh fails. */ });
+  }}
+ />
+ )}
  </ModuleLayout>);
 }
 
