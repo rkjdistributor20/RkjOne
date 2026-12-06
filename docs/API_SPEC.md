@@ -659,3 +659,13 @@ Optional AM and branch filters must belong to that delegation. It returns
 only bounded MYT POS rollups, QR review attempt counts, current kiosk stock
 and current shift details. It does not expose payment credentials, payroll,
 write actions or an export endpoint.
+
+## System health audit
+
+`GET /api/system/health` remains read-only and restricted to existing ADMIN
+and SUPER_ADMIN sessions. Responses are not cached. The 15 operational checks
+distinguish actions, missing evidence and external verification. A successful
+database read is required for the Supabase connectivity check; migration
+history is not obtained from the public Data API. Fiuu probes use the selected
+QR mode and report configuration and worker evidence, not payment confirmation,
+tablet activation, or settlement. Unknown counts remain null.

@@ -4,6 +4,12 @@ Last updated: 2026-11-04
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- System health: verify 15 checks in Preview, no admin DB use for a denied
+  session, and sanitized/no-store errors. Check partial and unavailable DB reads,
+  unknown migration evidence, and stale-refresh indication. For live VT do not
+  require OPA tables or interpret a heartbeat as payment success. Use only
+  read-only evidence or synthetic fixtures; do not initiate a QR/payment.
+
 - With a prior Fiuu VT QR and a different cart, QR creation stays blocked.
   Check the recovery action uses the original reference, does not submit a
   new SALE or clear the new cart, and is unavailable for mismatched device,

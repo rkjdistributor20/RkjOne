@@ -249,6 +249,12 @@ function CheckRow({ item, ui }: { item: SystemHealthCheck; ui: UiText }) {
       </div>
       <div className="space-y-1 text-sm">
         <p className="text-muted-foreground">{ui(item.detail)}</p>
+        {item.status !== "PASS" && item.review && (
+          <p className="text-xs text-muted-foreground">
+            {ui({ ACTION: "Tindakan operasi", EVIDENCE: "Bukti belum disahkan", EXTERNAL: "Semakan platform luaran" }[item.review])}
+            {item.owner && ` · ${ui(item.owner)}`}
+          </p>
+        )}
         {item.action && (
           <p className="font-medium text-[#7c5a00]">{ui(item.action)}</p>
         )}
@@ -289,6 +295,7 @@ export function SystemHealthPanel() {
   const [snapshot, setSnapshot] = useState<SystemHealthSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const ui = useCallback(
     (text: string) => translateLegacyUiText(text, locale),
     [locale],
@@ -301,8 +308,10 @@ export function SystemHealthPanel() {
       try {
         const data = await fetchSystemHealth();
         setSnapshot(data.snapshot);
+        setRefreshFailed(false);
         if (silent) toast.success(ui("Kesihatan sistem dikemas kini"));
       } catch (err) {
+        setRefreshFailed(true);
         const msg =
           err instanceof Error
             ? err.message
@@ -391,14 +400,19 @@ export function SystemHealthPanel() {
                 {new Date(snapshot.generated_at).toLocaleString(
                   locale === "en" ? "en-MY" : "ms-MY",
                   { timeZone: "Asia/Kuala_Lumpur" },
-                )}
+                )} MYT
               </Badge>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               {ui(
-                "Fokus utama: pastikan staf hanya nampak modul mereka, backup wujud, mobile readiness lulus, dan payment gateway kekal manual sehingga merchant benar-benar approved.",
+                "Bacaan semasa, tindakan operasi dan bukti luar dipaparkan berasingan. Semakan ini tidak mengubah tetapan pembayaran.",
               )}
             </p>
+            {refreshFailed && (
+              <p role="status" className="mt-2 text-sm font-medium text-amber-800">
+                {ui("Segar semula gagal. Semakan di bawah ialah keputusan terakhir yang berjaya dimuatkan.")}
+              </p>
+            )}
           </div>
         </div>
       </SectionCard>
@@ -414,7 +428,7 @@ export function SystemHealthPanel() {
         <KpiCard
           title={ui("Perlu Pantau")}
           value={totals.warn}
-          description={ui("Bukan gagal, tetapi perlu tindakan owner/admin")}
+          description={ui("Tindakan atau bukti masih diperlukan")}
           icon={AlertTriangle}
           variant="warning"
         />
@@ -427,9 +441,9 @@ export function SystemHealthPanel() {
         />
         <KpiCard
           title={ui("Migrasi DB")}
-          value={snapshot.counters.migrations ?? ui("Semak CLI")}
+          value={snapshot.counters.migrations ?? ui("Belum disahkan")}
           description={ui(
-            `${snapshot.counters.branches ?? 0} cawangan, ${snapshot.counters.active_profiles ?? 0} profil aktif`,
+            "Bandingkan sejarah versi dengan repo melalui Supabase Dashboard atau CLI.",
           )}
           icon={DatabaseBackup}
         />

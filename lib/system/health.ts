@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, ProfileWithBranch } from "@/types/database";
+import { getPosQrPaymentMode } from "../pos/fiuu";
+import {
+  getFiuuVtBranches,
+  getFiuuVtCashierReleaseBranches,
+  isFiuuVtCashierReleaseRuntimeReady,
+} from "../pos/fiuu-vt-server";
 import { hasRecentFiuuVtRecoverySuccess } from "../pos/fiuu-vt-recovery-heartbeat";
 import {
   buildProductionReadiness,
@@ -14,6 +20,8 @@ export type SystemHealthCheck = {
   status: SystemHealthStatus;
   detail: string;
   action?: string;
+  review?: "ACTION" | "EVIDENCE" | "EXTERNAL";
+  owner?: string;
 };
 
 export type SystemHealthSection = {
@@ -59,6 +67,7 @@ export type SystemHealthSnapshot = {
     legal_entities: number | null;
     active_profiles: number | null;
     active_admins: number | null;
+    active_super_admins: number | null;
     active_profiles_missing_legal_entity: number | null;
     active_profiles_without_auth_user: number | null;
     active_profiles_never_signed_in: number | null;
@@ -95,7 +104,7 @@ async function countTable(
     if (eq) query = query.eq(eq.column, eq.value);
     const { count, error } = await query;
     if (error) return null;
-    return count ?? 0;
+    return count;
   } catch {
     return null;
   }
@@ -107,8 +116,10 @@ function check(
   status: SystemHealthStatus,
   detail: string,
   action?: string,
+  review?: SystemHealthCheck["review"],
+  owner?: string,
 ): SystemHealthCheck {
-  return { key, label, status, detail, action };
+  return { key, label, status, detail, action, review, owner };
 }
 
 function envReady(names: string[]) {
@@ -181,6 +192,7 @@ export function hasCompleteFiuuApplicationsConfig(raw: string | undefined): bool
 async function loadAccessReadiness(supabase: DbClient) {
   const unavailable = {
     activeAdmins: null,
+    activeSuperAdmins: null,
     activeProfilesMissingLegalEntity: null,
     activeProfilesWithoutAuthUser: null,
     activeProfilesNeverSignedIn: null,
@@ -196,6 +208,7 @@ async function loadAccessReadiness(supabase: DbClient) {
       .from("profiles")
       .select("id, role, legal_entity_id")
       .eq("status", "ACTIVE")
+      .order("id")
       .range(page * pageSize, (page + 1) * pageSize - 1);
     if (error || !data) return unavailable;
     profiles.push(...data);
@@ -203,6 +216,7 @@ async function loadAccessReadiness(supabase: DbClient) {
   }
 
   const activeAdmins = profiles.filter((item) => item.role === "ADMIN").length;
+  const activeSuperAdmins = profiles.filter((item) => item.role === "SUPER_ADMIN").length;
   const activeProfilesMissingLegalEntity = profiles.filter(
     (item) =>
       item.role !== "SUPER_ADMIN" &&
@@ -220,6 +234,7 @@ async function loadAccessReadiness(supabase: DbClient) {
       return {
         ...unavailable,
         activeAdmins,
+        activeSuperAdmins,
         activeProfilesMissingLegalEntity,
       };
     }
@@ -228,6 +243,7 @@ async function loadAccessReadiness(supabase: DbClient) {
   }
   return {
     activeAdmins,
+    activeSuperAdmins,
     activeProfilesMissingLegalEntity,
     activeProfilesWithoutAuthUser: profiles.filter(
       (item) => !authUsers.has(item.id),
@@ -238,7 +254,7 @@ async function loadAccessReadiness(supabase: DbClient) {
   };
 }
 
-export async function hasFiuuDatabaseSchema(supabase: DbClient) {
+async function probeFiuuDatabaseSchema(supabase: DbClient, mode: "fiuu" | "fiuu_vt" | "fiuu_cloudecr") {
   const probe = supabase as unknown as {
     from: (table: string) => {
       select: (
@@ -252,20 +268,23 @@ export async function hasFiuuDatabaseSchema(supabase: DbClient) {
   };
 
   try {
+    const paymentColumns = "expires_at, provider_order_id, provider_result, provider_status_checked_at, provider_transaction_id";
+    const vtColumns = "fiuu_vt_cancel_requested_at, fiuu_vt_cancel_attempt_id, fiuu_vt_cashier_released_at";
+    const opaColumns = "provider_reconcile_reference_id, provider_reconcile_claimed_at, provider_sale_reported_at, fiuu_opa_reconcile_state, fiuu_opa_reconcile_attempt_count, fiuu_opa_reconcile_next_at, fiuu_opa_reconcile_claim_token, fiuu_opa_reconcile_lease_expires_at";
     const checks = await Promise.all([
       probe
         .from("pos_online_payments")
         .select(
-          "expires_at, provider_order_id, provider_result, provider_status_checked_at, provider_reconcile_reference_id, provider_reconcile_claimed_at, provider_sale_reported_at, provider_transaction_id, fiuu_opa_reconcile_state, fiuu_opa_reconcile_attempt_count, fiuu_opa_reconcile_next_at, fiuu_opa_reconcile_claim_token, fiuu_opa_reconcile_lease_expires_at, fiuu_vt_cancel_requested_at, fiuu_vt_cancel_attempt_id, fiuu_vt_cashier_released_at",
+          mode === "fiuu" ? `${paymentColumns}, ${opaColumns}` : mode === "fiuu_vt" ? `${paymentColumns}, ${vtColumns}` : paymentColumns,
           { count: "exact", head: true },
         ),
-      probe
+      ...mode === "fiuu_vt" ? [probe
         .from("pos_fiuu_vt_attempts")
         .select(
           "state, result_fingerprint, result_json, processing_lease_token, processing_lease_expires_at, quarantined_at",
           { count: "exact", head: true },
-        ),
-      probe
+        )] : [],
+      ...mode === "fiuu" ? [probe
         .from("pos_fiuu_opa_reconciliation_attempts")
         .select("id", { count: "exact", head: true }),
       probe
@@ -273,9 +292,10 @@ export async function hasFiuuDatabaseSchema(supabase: DbClient) {
         .select("id", { count: "exact", head: true }),
       probe
         .from("pos_fiuu_opa_branch_rollouts")
-        .select("organization_id", { count: "exact", head: true }),
+        .select("organization_id", { count: "exact", head: true })] : [],
     ]);
     if (!checks.every(({ error }) => !error)) return false;
+    if (mode !== "fiuu") return true;
 
     const { data, error } = await probe.rpc(
       "is_pos_fiuu_opa_rollout_control_ready",
@@ -283,6 +303,27 @@ export async function hasFiuuDatabaseSchema(supabase: DbClient) {
     return !error && data === true;
   } catch {
     return false;
+  }
+}
+
+export async function hasFiuuDatabaseSchema(supabase: DbClient, mode?: "fiuu" | "fiuu_vt" | "fiuu_cloudecr") {
+  if (mode) return probeFiuuDatabaseSchema(supabase, mode);
+  // Preserve the combined schema audit for callers testing all prepared paths.
+  const vt = await probeFiuuDatabaseSchema(supabase, "fiuu_vt");
+  return vt && probeFiuuDatabaseSchema(supabase, "fiuu");
+}
+
+export function getVtConfigurationHealth() {
+  try {
+    const recoveryBranches = getFiuuVtBranches();
+    const releaseBranches = getFiuuVtCashierReleaseBranches();
+    const releaseCount = [...releaseBranches].filter((branch) => recoveryBranches.has(branch)).length;
+    return releaseBranches.size === releaseCount
+      ? { recoveryCount: recoveryBranches.size, releaseCount }
+      : null;
+  } catch {
+    // The runtime parsers may include invalid env fragments in their errors.
+    return null;
   }
 }
 
@@ -366,9 +407,9 @@ export function buildLaunchControl(input: {
       "AM / OM / Staf Testing",
       "P0",
       input.branches !== null && input.branches >= 36 ? "ACTION" : "WAITING",
-      "Uji SOP sebenar: buka syif, kira stok permulaan, sahkan stok driver jika ada, jualan tunai/QR manual, rehat, mid-shift, tutup syif dan payroll time.",
-      "Guna akaun staf testing, kekalkan QR payment manual, dan pastikan AM/OM sahkan exception stok.",
-      ["BR011", "Manual QR", "Shift SOP"],
+      "Sahkan SOP stok, penyegerakan dan penutupan syif tanpa mengganggu kaunter aktif.",
+      "Gunakan data sintetik staging atau bukti operasi sebenar yang sudah direkodkan.",
+      ["BR011", "Shift SOP"],
     ),
     launchItem(
       "payment-live",
@@ -377,16 +418,16 @@ export function buildLaunchControl(input: {
       "P0",
       hasFiuuRuntime ? "ACTION" : "WAITING",
       hasFiuuRuntime
-        ? "Konfigurasi payment ditemui, tetapi transaksi live masih perlu diuji dengan callback/webhook dan settlement company account."
+        ? "Pemeriksaan runtime bagi mod aktif tersedia. Bukti resit, pemulihan dan settlement perlu disahkan berasingan."
         : input.posQrPaymentMode === "fiuu"
           && input.hasFiuuRecoveryWorkerConfig
           && !input.hasFiuuRecoveryOperationalGate
           ? "Konfigurasi worker pemulihan OPA ditemui, tetapi tiada bukti scheduler atau operational gate sedang berjalan."
-          : "Payment Fiuu belum dibuka untuk operasi real sehingga skema, mod dan kredensial OPA lengkap.",
+          : "Bukti kesiapan untuk mod QR yang dipilih belum mencukupi.",
       hasFiuuRuntime
-        ? "Buat transaksi kecil, semak webhook, resit, laporan collection dan bank settlement."
-        : "Kekalkan QR manual; lengkapkan migrasi dan kredensial OPA melalui environment server-only.",
-      ["Merchant approval", "Webhook", "Settlement"],
+        ? "Padankan rekod jualan sedia ada dengan resit dan settlement. Jangan buat bayaran ujian."
+        : "Semak diagnosis bagi mod aktif di bawah. Jangan tukar kaedah pembayaran untuk meluluskan audit.",
+      [`Mod QR POS: ${input.posQrPaymentMode}`, "Resit", "Settlement"],
     ),
     launchItem(
       "store-release",
@@ -394,9 +435,9 @@ export function buildLaunchControl(input: {
       "Owner / Admin Teknikal",
       "P1",
       "WAITING",
-      "PWA dan Android shell boleh disiapkan, tetapi akaun organisasi Google/Apple bergantung pada D-U-N-S 9 digit dan verification.",
-      "Sambung Google Play Console dan Apple Developer sebaik sahaja nombor D-U-N-S diterima.",
-      ["D-U-N-S", "Play Console", "Apple Developer"],
+      "Status penerbitan Android dan iOS tidak disahkan oleh runtime aplikasi.",
+      "Semak status platform secara berasingan dalam konsol rasmi.",
+      ["Play Console", "App Store Connect"],
     ),
     launchItem(
       "supabase-lockdown",
@@ -425,7 +466,7 @@ export function buildLaunchControl(input: {
       "Checkpoint & backup kerja",
       "Codex / Admin Teknikal",
       "P2",
-      hasMigrations ? "DONE" : "ACTION",
+      hasMigrations ? "WAITING" : "ACTION",
       "Rekod kerja, migration dan resume perlu sentiasa dikemaskini supaya kerja boleh disambung tanpa kehilangan konteks.",
       "Update CHECKPOINT.json dan RESUME.md selepas perubahan besar atau deploy.",
       ["CHECKPOINT.json", "RESUME.md", "schema_migrations"],
@@ -445,6 +486,8 @@ export async function buildSystemHealthSnapshot(
   profile: ProfileWithBranch,
 ): Promise<SystemHealthSnapshot> {
   const now = new Date().toISOString();
+  const posQrPaymentMode = getPosQrPaymentMode();
+  const vtConfiguration = posQrPaymentMode === "fiuu_vt" ? getVtConfigurationHealth() : null;
   const [
     branches,
     legalEntities,
@@ -461,8 +504,8 @@ export async function buildSystemHealthSnapshot(
         value: "ACTIVE",
       }),
       loadAccessReadiness(supabase),
-      hasFiuuDatabaseSchema(supabase),
-      hasRecentFiuuVtRecoverySuccess(),
+      posQrPaymentMode === "manual" ? false : hasFiuuDatabaseSchema(supabase, posQrPaymentMode),
+      vtConfiguration?.releaseCount ? hasRecentFiuuVtRecoverySuccess(supabase) : false,
     ]);
   // Migration history is not exposed through the public Data API.
   // Keep it unknown here and verify it through the CLI or dashboard.
@@ -477,17 +520,13 @@ export async function buildSystemHealthSnapshot(
   const hasFiuuRecoveryWorkerConfig =
     process.env.FIUU_RECONCILIATION_ENABLED?.trim().toLowerCase() === "true"
     && fiuuRecoverySecret.length >= 32;
-  const hasFiuuVtRecoveryWorkerConfig =
-    process.env.FIUU_VT_RECOVERY_ENABLED?.trim().toLowerCase() === "true"
-    && (process.env.CRON_SECRET ?? "").trim().length >= 32;
+  const hasFiuuVtRecoveryWorkerConfig = isFiuuVtCashierReleaseRuntimeReady();
   // Enable flag + secret only proves that the worker endpoint is configured.
   // Keep launch readiness fail-closed until a scheduler heartbeat or equivalent
   // operational gate can be verified independently.
   const hasFiuuRecoveryOperationalGate = false;
-  const hasFiuuVtPilot = Boolean(process.env.POS_FIUU_VT_BRANCHES?.trim());
-  const hasFiuuVtCashierReleasePilot = Boolean(
-    process.env.POS_FIUU_VT_CASHIER_RELEASE_BRANCHES?.trim(),
-  );
+  const hasFiuuVtPilot = Boolean(vtConfiguration?.recoveryCount);
+  const hasFiuuVtCashierReleasePilot = Boolean(vtConfiguration?.releaseCount);
   const fiuuCloudEcrBaseUrl = process.env.POS_FIUU_CLOUDECR_BASE_URL?.trim()
     .replace(/\/$/, "");
   const hasFiuuCloudEcrPilot = Boolean(process.env.POS_FIUU_CLOUDECR_BRANCHES?.trim())
@@ -498,12 +537,10 @@ export async function buildSystemHealthSnapshot(
     && Boolean(process.env.POS_FIUU_CLOUDECR_DEVICE_ID?.trim())
     && Boolean(process.env.POS_FIUU_CLOUDECR_TERMINAL_SN?.trim())
     && Boolean(process.env.POS_FIUU_CLOUDECR_SECRET_KEY?.trim());
-  const rawPosQrPaymentMode = process.env.POS_QR_PAYMENT_MODE?.trim().toLowerCase();
-  const posQrPaymentMode = rawPosQrPaymentMode === "fiuu"
-    || rawPosQrPaymentMode === "fiuu_vt"
-    || rawPosQrPaymentMode === "fiuu_cloudecr"
-    ? rawPosQrPaymentMode
-    : "manual";
+  const dbConnected = [branches, legalEntities, activeProfiles].some((count) => count !== null);
+  const dbComplete = [branches, legalEntities, activeProfiles].every((count) => count !== null);
+  const vtHealthy = hasFiuuVtPilot && hasFiuuSchema &&
+    (!hasFiuuVtCashierReleasePilot || (hasFiuuVtRecoveryWorkerConfig && hasFiuuVtRecoveryHeartbeat));
   const productionReadiness = buildProductionReadiness({
     hasSupabaseEnv,
     // These operational gates require fresh external evidence. Never infer
@@ -575,18 +612,24 @@ export async function buildSystemHealthSnapshot(
         check(
           "supabase-env",
           "Sambungan Supabase admin",
-          hasSupabaseEnv ? "PASS" : "FAIL",
-          hasSupabaseEnv
-            ? "Konfigurasi Supabase production ditemui dalam runtime."
-            : "Konfigurasi Supabase production tidak lengkap.",
-          "Semak Vercel Environment Variables jika gagal.",
+          !hasSupabaseEnv || !dbConnected ? "FAIL" : dbComplete ? "PASS" : "WARN",
+          !hasSupabaseEnv
+            ? "Konfigurasi Supabase server tidak lengkap."
+            : !dbConnected
+              ? "Tiada bacaan data teras Supabase berjaya."
+              : dbComplete
+                ? "Bacaan cawangan, entiti dan profil aktif berjaya."
+                : "Supabase boleh dicapai, tetapi bacaan data teras tidak lengkap.",
+          dbComplete && hasSupabaseEnv ? undefined : "Semak sambungan, log pelayan dan konfigurasi Supabase.",
+          "ACTION", "Admin Teknikal",
         ),
         check(
           "build-security-audit",
           "Audit fail melalui CLI",
           "WARN",
-          "Semakan fail seperti security headers, proxy, PWA dan AAB dijalankan melalui npm run system:audit supaya runtime production tidak membaca seluruh projek.",
-          "Run npm run system:audit sebelum deploy besar.",
+          "Keputusan audit kod bagi binaan ini tidak diterbitkan ke dashboard.",
+          "Jalankan npm run system:audit dan semak header pada binaan yang hendak dilancar.",
+          "EVIDENCE", "Admin Teknikal",
         ),
       ],
     },
@@ -628,9 +671,10 @@ export async function buildSystemHealthSnapshot(
           "Pentadbir operasi aktif",
           (accessReadiness.activeAdmins ?? 0) > 0 ? "PASS" : "WARN",
           accessReadiness.activeAdmins !== null
-            ? `${accessReadiness.activeAdmins} akaun ADMIN aktif direkod.`
+            ? `${accessReadiness.activeAdmins} akaun ADMIN aktif; ${accessReadiness.activeSuperAdmins ?? "belum disahkan"} SUPER_ADMIN aktif.`
             : "Tidak dapat mengesahkan akaun ADMIN aktif.",
-          "Aktifkan atau lantik ADMIN hanya selepas pemilik mengesahkan individu dan skop tugas.",
+          "Pemilik perlu sahkan liputan pentadbiran. Jangan tambah akses untuk memenuhi angka ini.",
+          accessReadiness.activeAdmins === null ? "EVIDENCE" : "ACTION", "Pemilik",
         ),
         check(
           "profile-legal-entity-scope",
@@ -642,6 +686,7 @@ export async function buildSystemHealthSnapshot(
             ? `${accessReadiness.activeProfilesMissingLegalEntity} profil aktif bukan pentadbir belum mempunyai legal entity.`
             : "Tidak dapat mengesahkan skop legal entity profil aktif.",
           "Selaraskan legal entity daripada rekod staf yang sah; jangan meneka cawangan atau wilayah.",
+          accessReadiness.activeProfilesMissingLegalEntity === null ? "EVIDENCE" : "ACTION", "HR / Admin",
         ),
         check(
           "first-login-readiness",
@@ -655,6 +700,7 @@ export async function buildSystemHealthSnapshot(
             ? `${accessReadiness.activeProfilesNeverSignedIn} profil aktif belum pernah log masuk; ${accessReadiness.activeProfilesWithoutAuthUser} tiada auth user.`
             : "Tidak dapat mengesahkan sejarah log masuk semua profil aktif.",
           "Jalankan onboarding dan UAT role sebenar secara batch sebelum rollout semua cawangan.",
+          accessReadiness.activeProfilesNeverSignedIn === null ? "EVIDENCE" : "ACTION", "HR / AM",
         ),
       ],
     },
@@ -670,15 +716,17 @@ export async function buildSystemHealthSnapshot(
           migrationRows !== null && migrationRows > 0 ? "PASS" : "WARN",
           migrationRows !== null
             ? `${migrationRows} rekod migration dikesan dalam database.`
-            : "Tidak dapat membaca schema_migrations daripada database.",
-          "Jika tidak dapat dikesan, jalankan npm run system:audit dan bundle migration secara manual.",
+            : "API ini tidak menyemak sejarah migrasi; status padanan dengan repo belum disahkan di dashboard.",
+          "Bandingkan versi melalui Supabase Dashboard atau CLI dalam mod baca sahaja. Jangan push migrasi untuk menghilangkan amaran.",
+          "EVIDENCE", "Admin Teknikal",
         ),
         check(
           "checkpoint-process",
-          "Checkpoint kerja wajib",
+          "Sandaran, pemulihan dan checkpoint",
           "WARN",
-          "Checkpoint fail disahkan melalui CLI audit, bukan melalui API live.",
-          "Update CHECKPOINT.json dan RESUME.md selepas deploy atau perubahan besar.",
+          "Checkpoint kod, sandaran pangkalan data dan ujian pemulihan ialah bukti berasingan; dashboard belum menyemaknya.",
+          "Semak sandaran DB dan Storage, dan rekod ujian pemulihan dalam persekitaran terasing.",
+          "EVIDENCE", "Admin Teknikal",
         ),
       ],
     },
@@ -686,7 +734,7 @@ export async function buildSystemHealthSnapshot(
       key: "mobile",
       title: "PWA & Mobile App",
       description:
-        "Persediaan Play Store dan App Store sementara menunggu D-U-N-S.",
+        "Semak kesiapan PWA dan status sebenar setiap platform secara berasingan.",
       checks: [
         check(
           "pwa-policy",
@@ -694,13 +742,15 @@ export async function buildSystemHealthSnapshot(
           "WARN",
           "Manifest, service worker, AAB dan readiness audit disemak melalui npm run system:audit.",
           "Run npm run mobile:readiness sebelum submit Play Store/App Store.",
+          "EVIDENCE", "Admin Teknikal",
         ),
         check(
           "duns-status",
-          "D-U-N-S masih proses luar",
+          "Status penerbitan kedai aplikasi",
           "WARN",
-          "Sistem sudah boleh disiapkan, tetapi akaun Play Console/App Store organisasi masih bergantung pada nombor D-U-N-S 9 digit.",
-          "Sambung pendaftaran store sebaik sahaja D-U-N-S diterima.",
+          "Dashboard tidak membaca Play Console atau App Store Connect; ia tidak boleh mengesahkan status penerbitan atau D-U-N-S.",
+          "Sahkan Android dan iOS secara berasingan dalam konsol rasmi masing-masing.",
+          "EXTERNAL", "Pemilik / Admin Teknikal",
         ),
       ],
     },
@@ -712,16 +762,27 @@ export async function buildSystemHealthSnapshot(
       checks: [
         check(
           "uat-mode",
-          "Testing owner tidak disekat",
+          "Sesi pentadbir dikenali",
           "PASS",
-          "Pentadbir Utama boleh terus membuat tindakan testing, manakala sistem memberi amaran SOP yang sepatutnya.",
+          "Sesi ini melepasi semakan akses pentadbir untuk dashboard. Ini bukan keputusan UAT peranan lain.",
         ),
         check(
           "payment-env",
           "Kesiapan Fiuu live",
           "WARN",
-          `Mod QR POS ${posQrPaymentMode}; pemetaan OPA tujuh medan ${hasFiuuCredentials ? "lengkap" : "belum lengkap"}; konfigurasi worker pemulihan OPA ${hasFiuuRecoveryWorkerConfig ? "lengkap" : "belum lengkap"}; scheduler/operational gate ${hasFiuuRecoveryOperationalGate ? "disahkan" : "belum dibuktikan"}; skema dan kawalan rollout Fiuu ${hasFiuuSchema ? "tersedia" : "belum tersedia"}; pilot VT ${hasFiuuVtPilot ? "dikonfigurasi" : "tidak aktif"}; pelepasan kaunter VT ${hasFiuuVtCashierReleasePilot ? "dikonfigurasi" : "tidak aktif"}; worker VT+cron ${hasFiuuVtRecoveryWorkerConfig ? "lengkap" : "belum lengkap"}; heartbeat VT ${hasFiuuVtRecoveryHeartbeat ? "segar" : "tiada atau lapuk"}; pilot VT+ cloudECR ${hasFiuuCloudEcrPilot ? "dikonfigurasi" : "tidak aktif"}; UAT transaksi live belum direkodkan.`,
-          "Kekalkan QR statik/manual di luar pilot sehingga migrasi, bukti provider dan settlement disahkan.",
+          posQrPaymentMode === "fiuu_vt"
+            ? vtConfiguration
+              ? `Mod QR POS: fiuu_vt. Skema VT: ${hasFiuuSchema ? "lulus probe" : "belum disahkan"}. Konfigurasi: ${vtConfiguration.recoveryCount} cawangan semakan VT, ${vtConfiguration.releaseCount} cawangan dalam senarai pelepasan. ${hasFiuuVtCashierReleasePilot ? `Worker VT: ${hasFiuuVtRecoveryWorkerConfig ? "dikonfigurasi" : "belum lengkap"}; heartbeat: ${hasFiuuVtRecoveryHeartbeat ? "segar" : "tiada atau lapuk"}.` : "Pelepasan kaunter tidak dikonfigurasi."} Senarai ini tidak membuktikan kesiapan tablet atau settlement.`
+              : "Mod QR POS: fiuu_vt. Senarai cawangan VT tidak sah atau tidak sepadan."
+            : posQrPaymentMode === "fiuu"
+              ? `Mod QR POS: fiuu (OPA). Pemetaan: ${hasFiuuCredentials ? "lengkap" : "belum lengkap"}; skema: ${hasFiuuSchema ? "lulus probe" : "belum disahkan"}; worker: ${hasFiuuRecoveryWorkerConfig ? "dikonfigurasi" : "belum lengkap"}. Operasi scheduler belum dibuktikan.`
+              : posQrPaymentMode === "fiuu_cloudecr"
+                ? `Mod QR POS: fiuu_cloudecr. Konfigurasi: ${hasFiuuCloudEcrPilot ? "ditemui" : "belum lengkap"}; skema asas: ${hasFiuuSchema ? "lulus probe" : "belum disahkan"}.`
+                : "Mod QR POS: manual. Tiada semakan gateway aktif dalam mod ini.",
+          posQrPaymentMode === "fiuu_vt" && !vtHealthy
+            ? "Semak skop VT, skema atau worker yang belum disahkan. Jangan lepaskan kaunter secara paksa."
+            : "Padankan jualan sebenar sedia ada dengan resit dan settlement jika berkenaan. Jangan jana bayaran ujian.",
+          posQrPaymentMode === "fiuu_vt" && !vtHealthy ? "ACTION" : "EVIDENCE", "Finance / Admin Teknikal",
         ),
       ],
     },
@@ -747,6 +808,7 @@ export async function buildSystemHealthSnapshot(
       legal_entities: legalEntities,
       active_profiles: activeProfiles,
       active_admins: accessReadiness.activeAdmins,
+      active_super_admins: accessReadiness.activeSuperAdmins,
       active_profiles_missing_legal_entity:
         accessReadiness.activeProfilesMissingLegalEntity,
       active_profiles_without_auth_user:

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildLaunchControl,
+  buildSystemHealthSnapshot,
+  getVtConfigurationHealth,
   hasCompleteFiuuApplicationsConfig,
   hasFiuuDatabaseSchema,
 } from "./health";
@@ -119,6 +121,13 @@ describe("Fiuu database rollout-control health", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("does not make live VT depend on OPA rollout or invoke its RPC", async () => {
+    const { client, from, rpc } = createSchemaProbe({ failingTable: "pos_fiuu_opa_branch_rollouts" });
+    await expect(hasFiuuDatabaseSchema(client, "fiuu_vt")).resolves.toBe(true);
+    expect(from).not.toHaveBeenCalledWith("pos_fiuu_opa_branch_rollouts");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it.each([
     { readiness: false },
     { rpcError: true },
@@ -128,6 +137,87 @@ describe("Fiuu database rollout-control health", () => {
 
     await expect(hasFiuuDatabaseSchema(client)).resolves.toBe(false);
   });
+});
+
+describe("system health readings", () => {
+  function fixture(core: Readonly<Record<string, number | null>>) {
+    const profiles = [
+      { id: "owner", role: "SUPER_ADMIN", legal_entity_id: null },
+      { id: "staff", role: "STAFF", legal_entity_id: null },
+    ];
+    const from = (table: string) => ({
+      select: (_columns: string, options?: unknown) => {
+        const result = { count: core[table] ?? null, error: null };
+        if (options) return { ...result, eq: async () => result };
+        return {
+          eq: () => ({ order: () => ({ range: async () => ({ data: profiles, error: null }) }) }),
+        };
+      },
+    });
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    const client = { from, rpc, auth: { admin: { listUsers: async () => ({
+      data: { users: [{ id: "owner", last_sign_in_at: "2026-12-06" }, { id: "staff" }] },
+      error: null,
+    }) } } } as unknown as Parameters<typeof buildSystemHealthSnapshot>[0];
+    const profile = { id: "owner", full_name: "Owner", role: "SUPER_ADMIN" } as Parameters<typeof buildSystemHealthSnapshot>[1];
+    return { client, profile, rpc };
+  }
+
+  it("keeps 15 checks, reports unknown migration separately, and uses the real VT paths", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "dummy-admin-key-not-for-output");
+    vi.stubEnv("POS_QR_PAYMENT_MODE", "fiuu_vt");
+    vi.stubEnv("POS_FIUU_VT_BRANCHES", "BR001,BR002");
+    vi.stubEnv("POS_FIUU_VT_CASHIER_RELEASE_BRANCHES", "BR001");
+    vi.stubEnv("FIUU_VT_RECOVERY_ENABLED", "true");
+    vi.stubEnv("CRON_SECRET", "dummy".repeat(9));
+    try {
+      const { client, profile, rpc } = fixture({ branches: 36, legal_entities: 3, profiles: 2 });
+      const result = await buildSystemHealthSnapshot(client, profile);
+      const checks = result.sections.flatMap((section) => section.checks);
+      expect(checks).toHaveLength(15);
+      expect(checks.find((item) => item.key === "supabase-env")?.status).toBe("PASS");
+      expect(checks.find((item) => item.key === "payment-env")).toMatchObject({
+        status: "WARN", review: "EVIDENCE", detail: expect.stringContaining("heartbeat: segar"),
+      });
+      expect(result.counters).toMatchObject({ migrations: null, active_admins: 0, active_super_admins: 1 });
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("has_recent_pos_fiuu_vt_recovery_success", { p_max_age_seconds: 180 });
+      expect(JSON.stringify(result)).not.toContain("dummy");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    [{ branches: null, legal_entities: null, profiles: null }, "FAIL"],
+    [{ branches: 36, legal_entities: null, profiles: 2 }, "WARN"],
+  ] as const)("does not equate environment variables to a successful DB read", async (core, status) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "dummy");
+    vi.stubEnv("POS_QR_PAYMENT_MODE", "manual");
+    try {
+      const { client, profile, rpc } = fixture(core);
+      const result = await buildSystemHealthSnapshot(client, profile);
+      expect(result.sections[0].checks.find((item) => item.key === "supabase-env")?.status).toBe(status);
+      expect(result.counters.legal_entities).toBeNull();
+      expect(rpc).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(["BR002", "BR001,BR001", "raw-config-value-must-not-leak"])(
+    "rejects an invalid or out-of-scope VT release list",
+    (releaseBranches) => {
+      vi.stubEnv("POS_FIUU_VT_BRANCHES", "BR001");
+      vi.stubEnv("POS_FIUU_VT_CASHIER_RELEASE_BRANCHES", releaseBranches);
+      try {
+        expect(getVtConfigurationHealth()).toBeNull();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });
 
 const BASE_LAUNCH_INPUT: Parameters<typeof buildLaunchControl>[0] = {

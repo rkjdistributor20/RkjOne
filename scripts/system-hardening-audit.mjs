@@ -77,7 +77,7 @@ const checks = [
  migrations.length > 0 ? 'PASS' : 'FAIL',
  'Database',
  `${migrations.length} migration SQL ditemui.`,
- 'Jalankan bundle migration dan backup sebelum perubahan besar.'),
+ 'Fail repo bukan bukti versi database; bandingkan sejarah versi dalam sasaran yang betul.'),
  row(
  await exists(path.join(root, 'CHECKPOINT.json')) && await exists(path.join(root, 'RESUME.md')) ? 'PASS' : 'WARN',
  'Recovery',
@@ -118,8 +118,8 @@ ${checks.join('\n')}
 
 ## Nota Operasi
 
-- Payment gateway live masih perlu diuji dengan merchant approved dan webhook sebenar sebelum QR online dibuka kepada staf.
-- Untuk UAT POS, kekalkan manual payment/QR manual dahulu sehingga resit, stok, syif dan approval AM/OM stabil.
+- Status konfigurasi dan settlement bagi mod pembayaran aktif tidak diperiksa oleh audit fail ini. Semak bukti operasi tanpa menjana bayaran ujian.
+- Kewujudan fail checkpoint tidak membuktikan sandaran pangkalan data, objek Storage atau kejayaan latihan pemulihan.
 - Jalankan audit ini sebelum deploy besar: \`npm run system:audit\`.
 - Jalankan readiness penuh sebelum deploy besar: \`npm run verify:readiness\`.
 `;
