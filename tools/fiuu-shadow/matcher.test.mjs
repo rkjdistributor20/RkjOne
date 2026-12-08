@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileShadow} from './matcher.mjs';
+const orderId='RKJ_'+'A'.repeat(32);
+const p={orderId,amount:'10.00',status:'QUARANTINED'};
+const n={orderId,amount:'10',currency:'MYR',status:'SUCCESS',transactionId:'12345'};
+const check=(ps,ns,status)=>assert.equal(reconcileShadow(ps,ns)[0].status,status);
+test('exact match awaits provider',()=>check([p],[n],'AWAIT_PROVIDER_VERIFICATION'));
+test('missing email',()=>check([p],[],'NO_EMAIL'));
+test('amount mismatch',()=>check([p],[{...n,amount:'10.01'}],'CONFLICT'));
+test('duplicate email',()=>check([p],[n,n],'CONFLICT'));
+test('duplicate transaction across orders',()=>check([p],[n,{...n,orderId:'RKJ_'+'B'.repeat(32)}],'CONFLICT'));
+test('already paid',()=>check([{...p,status:'PAID'}],[n],'SKIP'));
+test('wrong currency',()=>check([p],[{...n,currency:'USD'}],'CONFLICT'));
+test('existing transaction mismatch',()=>check([{...p,transactionId:'999'}],[n],'CONFLICT'));
+test('invalid amount',()=>check([{...p,amount:'0'}],[n],'INVALID'));
