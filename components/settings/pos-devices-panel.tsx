@@ -486,7 +486,7 @@ export function PosDevicesPanel() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {device.status === 'ACTIVE' && branch?.branch_code === 'BR001' && (
+                    {device.status === 'ACTIVE' && (
                       <Button
                         variant="outline"
                         size="sm"
