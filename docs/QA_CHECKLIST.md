@@ -4,6 +4,20 @@ Last updated: 2026-11-04
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+## Fiuu Gmail reconciliation
+
+- Run the full Vitest suite, `deno check supabase/functions/fiuu-gmail/index.ts`
+  and `supabase/tests/fiuu_vt_gmail_local.mjs` with disposable PGlite. Verify the
+  exact Vercel build before promotion.
+- In the fixture, verify org isolation, signed email evidence, exclusive scan
+  leases, duplicate references, payment/receipt/stock consistency and the
+  original closed shift snapshot. Verify active callback and emergency stop
+  behavior before enabling automatic posting.
+- After authorized deployment, check a read-only Gmail run, consecutive Cron
+  ticks, active and completed POS shifts, Finance filters, and actual ledger
+  totals for the first reviewed posting. Use the rollback procedure in
+  [Fiuu Gmail release](FIUU_GMAIL_RELEASE.md) if checks fail.
+
 - System health: verify 15 checks in Preview, no admin DB use for a denied
   session, and sanitized/no-store errors. Check partial and unavailable DB reads,
   unknown migration evidence, and stale-refresh indication. For live VT do not

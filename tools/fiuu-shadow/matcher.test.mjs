@@ -1,4 +1,4 @@
-import {test} from 'node:test';
+import {test} from 'vitest';
 import assert from 'node:assert/strict';
 import {reconcileShadow} from './matcher.mjs';
 const orderId='RKJ_'+'A'.repeat(32);

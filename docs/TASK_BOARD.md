@@ -4,6 +4,10 @@ Last updated: 2026-11-04
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- Fiuu Gmail reconciliation release. Complete mailbox OAuth provisioning,
+  validate the staged deployment and confirm the first live reconciliation
+  with Finance before releasing the remaining eligible history. See
+  [Fiuu Gmail release](FIUU_GMAIL_RELEASE.md).
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
   Validate with original references and no new production payment.

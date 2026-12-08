@@ -54,6 +54,7 @@ import { WorkflowSopPanel } from '@/components/dashboard/workflow-sop-panel';
 import { getRoleWorkflow } from '@/lib/dashboard/role-workflows';
 import { CashCollectionControl } from '@/components/finance/cash-collection-control';
 import { FiuuPortalCaptureForm } from '@/components/finance/fiuu-portal-capture-form';
+import { FiuuGmailDashboard } from '@/components/finance/fiuu-gmail-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -666,6 +667,15 @@ export function FinanceDashboard() {
 
  {canReviewFiuuVt && (
  <TabsContent value="fiuuvt" className="mt-4 space-y-4">
+ {activeTab === 'fiuuvt' && (role === 'SUPER_ADMIN' || role === 'FINANCE') && (
+ <FiuuGmailDashboard canManage={role === 'SUPER_ADMIN'} onPosted={() => {
+  setFiuuVtExactReviews(null);
+  void fetchFiuuVtReviews().then(queue => {
+   setFiuuVtReviews(queue.reviews);
+   setFiuuVtPendingCount(queue.pending_count);
+  }).catch(() => toast.error('Gagal memuat semula senarai semakan.'));
+ }} />
+ )}
  {tabLoading && activeTab === 'fiuuvt' ? (
  <ModuleLoading />) : (
  <Card>

@@ -1,5 +1,20 @@
 # RKJ One API Spec
 
+## Rekonsiliasi Gmail Fiuu VT
+
+- `GET /api/finance/fiuu-gmail` returns private, uncached Finance HQ totals,
+  health, scan history and verified evidence for the user's organization. It
+  accepts `branch`, `from`, `through` and `shift` (`OPEN` or `CLOSED`). Date
+  filters are inclusive Malaysian business dates.
+- `POST /api/finance/fiuu-gmail` accepts JSON `{ action }` from the same origin.
+  Finance and Super Admin can request `scan`, invoke `stop`, or `match` one
+  stored message with `messageId`. Super Admin can also use `scan_only`,
+  `enable_posting`, `disable` and `reset_stop`.
+- `POST /functions/v1/fiuu-gmail` is the scheduled worker endpoint. Supabase
+  Cron authenticates it with its dedicated server-side key. It fetches and
+  verifies evidence directly with Gmail, processes a bounded page and uses the
+  existing Fiuu VT review resolver for eligible payments.
+
 `POST /api/pos/qr-payments` keeps returning HTTP 409 when a different cart
 conflicts with a live Fiuu attempt. For an exact same cashier, open shift,
 branch and registered tablet enrollment, a full-Fiuu-VT QR with a distinct

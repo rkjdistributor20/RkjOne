@@ -33,3 +33,6 @@ enable_confirmations = true
 [storage]
 enabled = true
 file_size_limit = "50MiB"
+
+[functions.fiuu-gmail]
+verify_jwt = false
