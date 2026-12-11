@@ -28,6 +28,7 @@ const product = randomUUID();
 const stock = randomUUID();
 const review = '20261121210000_harden_fiuu_vt_provider_error_quarantine';
 const late = '20261125121000_post_late_fiuu_vt_to_original_shift';
+const legacyPostingFixture = process.argv.includes('--legacy-posting-fixture');
 
 try {
  await db.exec(`
@@ -69,6 +70,7 @@ try {
    GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO service_role;
    ${sql('20261208150155_fiuu_vt_gmail_evidence')}
  `);
+ if (!legacyPostingFixture) await db.exec(sql('20261211150000_fiuu_gmail_scan_only'));
  await db.exec(`
    INSERT INTO organizations (id,code,name) VALUES ('${org}','TEST','Fixture'), ('${otherOrg}','OTHER','Other');
    INSERT INTO regions (id,organization_id,code,name) VALUES ('${region}','${org}','UTARA','Fixture');
@@ -141,7 +143,8 @@ try {
   assert.equal(await call('record',[org,claim.id,evidence]),true);
  }
  assert.equal((await one('SELECT count(*)::int AS total FROM fiuu_gmail.receipts')).total,6);
- assert.equal((await call('post',[org,openMail.gmailMessageId,finance])).status,'SCAN_INCOMPLETE');
+ assert.equal((await call('post',[org,openMail.gmailMessageId,finance])).status,
+  legacyPostingFixture ? 'SCAN_INCOMPLETE' : 'DISABLED');
  assert.equal(await call('finish',[org,claim.id,7,null,null]),true);
 
  await db.exec('RESET ROLE');
@@ -151,31 +154,47 @@ try {
  const before = await call('dashboard',[org,finance]);
  assert.deepEqual([before.quarantined,before.matched,before.unmatched,before.outstanding_rm],[5,3,2,75]);
  assert.equal((await call('dashboard',[org,finance,null,null,null,'CLOSED'])).quarantined,3);
- assert.equal((await call('post',[org,repeatMail.gmailMessageId,finance])).status,'CONFLICT');
  await assert.rejects(db.query("UPDATE pos_online_payments SET fiuu_vt_review_resolution='CONFIRMED_NOT_CHARGED' WHERE id=$1",[openPayment.id]), /Gmail success evidence/);
- assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).status,'DISABLED');
- await call('control',[org,manager,'enable_posting']);
- assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).status,'PAID');
- assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).reused,true);
- await db.query("INSERT INTO pos_fiuu_vt_attempts (id,payment_id,op_type,state) VALUES ($1,$2,'STATUS','RECEIVED')",[randomUUID(),openPayment.id]);
- assert.deepEqual(await call('post',[org,openMail.gmailMessageId,finance]),{ status:'REVIEW',reason:'CALLBACK_ACTIVE' });
- assert.equal((await call('post',[org,openMail.gmailMessageId,null])).status,'REVIEW');
- await db.query("UPDATE pos_fiuu_vt_attempts SET state='EXPIRED' WHERE payment_id=$1",[openPayment.id]);
- assert.equal((await call('post',[org,openMail.gmailMessageId,finance])).status,'PAID');
- assert.deepEqual(await call('post',[org,shortageMail.gmailMessageId,finance]),{ status:'REVIEW',reason:'LEDGER_REVIEW' });
- const after = await call('dashboard',[org,finance]);
- assert.deepEqual([after.quarantined,after.recovered,after.recovered_rm,after.outstanding_rm],[3,2,7.5,67.5]);
- assert.equal(Number((await one('SELECT quantity FROM inventory_balances WHERE stock_item_id=$1',[stock])).quantity),7);
+ if (legacyPostingFixture) {
+  assert.equal((await call('post',[org,repeatMail.gmailMessageId,finance])).status,'CONFLICT');
+  assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).status,'DISABLED');
+  await call('control',[org,manager,'enable_posting']);
+  assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).status,'PAID');
+  assert.equal((await call('post',[org,closedMail.gmailMessageId,null])).reused,true);
+  await db.query("INSERT INTO pos_fiuu_vt_attempts (id,payment_id,op_type,state) VALUES ($1,$2,'STATUS','RECEIVED')",[randomUUID(),openPayment.id]);
+  assert.deepEqual(await call('post',[org,openMail.gmailMessageId,finance]),{ status:'REVIEW',reason:'CALLBACK_ACTIVE' });
+  assert.equal((await call('post',[org,openMail.gmailMessageId,null])).status,'REVIEW');
+  await db.query("UPDATE pos_fiuu_vt_attempts SET state='EXPIRED' WHERE payment_id=$1",[openPayment.id]);
+  assert.equal((await call('post',[org,openMail.gmailMessageId,finance])).status,'PAID');
+  assert.deepEqual(await call('post',[org,shortageMail.gmailMessageId,finance]),{ status:'REVIEW',reason:'LEDGER_REVIEW' });
+  const after = await call('dashboard',[org,finance]);
+  assert.deepEqual([after.quarantined,after.recovered,after.recovered_rm,after.outstanding_rm],[3,2,7.5,67.5]);
+ } else {
+  await assert.rejects(call('control',[org,manager,'enable_posting']),
+   { code:'23514', constraint:'fiuu_gmail_scan_only_no_posting' });
+  assert.equal((await call('dashboard',[org,finance])).automation.posting_enabled,false);
+  assert.deepEqual((await db.query('SELECT public.fiuu_gmail_post_queue($1)',[org])).rows,[]);
+  for (const actor of [null, finance, manager]) {
+   for (const message of [openMail, closedMail]) {
+    assert.deepEqual(await call('post',[org,message.gmailMessageId,actor]),{ status:'DISABLED' });
+   }
+  }
+ }
+ const posted = legacyPostingFixture ? 2 : 0;
+ assert.equal(Number((await one('SELECT quantity FROM inventory_balances WHERE stock_item_id=$1',[stock])).quantity),
+  legacyPostingFixture ? 7 : 10);
  assert.deepEqual(await one('SELECT (SELECT count(*)::int FROM pos_transactions) AS sales, (SELECT count(*)::int FROM pos_receipts) AS receipts, (SELECT count(*)::int FROM pos_payments) AS payments, (SELECT count(*)::int FROM pos_stock_deductions) AS deductions'),
-  { sales:2, receipts:2, payments:2, deductions:2 });
+  { sales:posted, receipts:posted, payments:posted, deductions:posted });
  assert.deepEqual(await one('SELECT status,total_qr::float8 AS qr,transaction_count FROM pos_shifts WHERE id=$1',[closed]),
-  { status:'CLOSED', qr:5, transaction_count:1 });
+  { status:'CLOSED', qr:legacyPostingFixture ? 5 : 0, transaction_count:legacyPostingFixture ? 1 : 0 });
  assert.equal((await one("SELECT close_snapshot->>'confirmed_qr_rm' AS at_close FROM pos_fiuu_vt_shift_closures WHERE shift_id=$1",[closed])).at_close,'0');
- assert.equal((await one("SELECT count(*)::int AS count FROM audit_logs WHERE action='FIUU_GMAIL_RECONCILED'")).count,2);
- assert.equal((await one('SELECT sum(total_qr)::float8 AS qr FROM pos_daily_summaries WHERE organization_id=$1',[org])).qr,7.5);
+ assert.equal((await one("SELECT count(*)::int AS count FROM audit_logs WHERE action='FIUU_GMAIL_RECONCILED'")).count,posted);
+ assert.equal((await one('SELECT coalesce(sum(total_qr),0)::float8 AS qr FROM pos_daily_summaries WHERE organization_id=$1',[org])).qr,
+  legacyPostingFixture ? 7.5 : 0);
  await call('control',[org,finance,'stop']);
  assert.equal(await call('claim',[org]),null);
- assert.equal((await call('post',[org,shortageMail.gmailMessageId,finance])).status,'STOPPED');
+ assert.equal((await call('post',[org,shortageMail.gmailMessageId,finance])).status,
+  legacyPostingFixture ? 'STOPPED' : 'DISABLED');
  await assert.rejects(call('control',[org,finance,'reset_stop']), { code: '42501' });
  await call('control',[org,manager,'reset_stop']);
  assert.equal((await call('dashboard',[org,finance])).automation.enabled,false);
@@ -205,7 +224,8 @@ try {
  await call('control',[org,manager,'scan_only']);
  await db.exec('SELECT fiuu_gmail.dispatch(); SELECT fiuu_gmail.dispatch();');
  assert.equal((await call('dashboard',[org,finance])).automation.scheduler_error,'WORKER_HTTP_401');
- console.log('Gmail reconciliation passed: role isolation, scans, matching, idempotency, duplicate guards, cash/QR ledger, receipts, stock, open/closed shifts and emergency stop.');
+ console.log(legacyPostingFixture ? 'Legacy fixture passed (synthetic ledger only).'
+  : 'Scan-only fixture passed: matched evidence, Finance scope, both posting paths disabled, zero ledger writes, scheduler and emergency stop.');
 } finally {
  await db.close();
 }

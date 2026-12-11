@@ -3,12 +3,13 @@ import { getCurrentProfile } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const ROLES = new Set(['SUPER_ADMIN', 'FINANCE']);
-const OWNER_ACTIONS = new Set(['scan_only', 'enable_posting', 'disable', 'reset_stop']);
-const ACTIONS = new Set(['scan', 'stop', 'match', ...OWNER_ACTIONS]);
+const OWNER_ACTIONS = new Set(['scan_only', 'disable', 'reset_stop']);
+const ACTIONS = new Set(['scan', 'stop', ...OWNER_ACTIONS]);
+const POSTING_ACTIONS = new Set(['match', 'enable_posting']);
 const headers = { 'Cache-Control': 'private, no-store' };
 
 type ReconciliationRpc = {
- rpc(name: 'fiuu_gmail_dashboard' | 'fiuu_gmail_control' | 'fiuu_gmail_post', params: Record<string, string | null>):
+ rpc(name: 'fiuu_gmail_dashboard' | 'fiuu_gmail_control', params: Record<string, string | null>):
  PromiseLike<{ data: unknown; error: { code?: string } | null }>;
 };
 
@@ -59,24 +60,13 @@ export async function POST(request: Request) {
   || !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
   return respond({ error: 'Permintaan tidak sah' }, 403);
  }
- const body = await request.json().catch(() => null) as { action?: unknown; messageId?: unknown } | null;
+ const body = await request.json().catch(() => null) as { action?: unknown } | null;
  const action = body?.action;
- if (typeof action !== 'string' || !ACTIONS.has(action)) return respond({ error: 'Tindakan tidak sah' }, 400);
+ if (typeof action !== 'string') return respond({ error: 'Tindakan tidak sah' }, 400);
+ if (POSTING_ACTIONS.has(action)) return respond({ error: 'Pengeposan dimatikan dalam mod imbasan sahaja', status: 'DISABLED' }, 403);
+ if (!ACTIONS.has(action)) return respond({ error: 'Tindakan tidak sah' }, 400);
  if (OWNER_ACTIONS.has(action) && profile.role !== 'SUPER_ADMIN') return respond({ error: 'Akses Super Admin diperlukan' }, 403);
  const args = { p_organization_id: profile.organization_id, p_actor_id: profile.id };
- if (action === 'match') {
-  const messageId = body?.messageId;
-  if (typeof messageId !== 'string' || !/^[0-9a-f]{10,32}$/.test(messageId)) {
-   return respond({ error: 'Rujukan e-mel tidak sah' }, 400);
-  }
-  const db = createAdminClient() as unknown as ReconciliationRpc;
-  const { data, error } = await db.rpc('fiuu_gmail_post', { ...args, p_message_id: messageId });
-  if (error) return respond({ error: 'Padanan tidak dapat dipos' }, error.code === '42501' ? 403 : 503);
-  const status = (data as { status?: string } | null)?.status;
-  if (status !== 'PAID') return respond({ error: 'Transaksi masih memerlukan semakan', status }, 409);
-  return respond({ status });
- }
-
  const db = createAdminClient() as unknown as ReconciliationRpc;
  const { error } = await db.rpc('fiuu_gmail_control', { ...args, p_action: action });
  if (error) return respond({ error: 'Tindakan tidak dapat dilaksanakan' }, error.code === '42501' ? 403 : 409);

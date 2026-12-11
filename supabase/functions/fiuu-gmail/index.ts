@@ -71,16 +71,10 @@ Deno.serve(async request => {
   if (!/^[a-f0-9-]{36}$/i.test(organization) || !dbUrl || !dbKey) {
     return Response.json({ status: 'CONFIGURATION_MISSING' }, { status: 503 });
   }
-  const startedAt = Date.now();
   try {
     const claim = await rpc<Claim | null>('fiuu_gmail_claim');
     if (!claim) return Response.json({ status: 'IDLE' });
     await scan(claim);
-    const queue = await rpc<string[]>('fiuu_gmail_post_queue');
-    for (const id of queue) {
-      if (Date.now() - startedAt > 45_000) break;
-      await rpc('fiuu_gmail_post', { p_message_id: id });
-    }
     return Response.json({ status: 'SCANNED' });
   } catch (error) {
     const status = safeCode(error);

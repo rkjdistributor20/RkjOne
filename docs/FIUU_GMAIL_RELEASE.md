@@ -1,6 +1,6 @@
 # Fiuu VT Gmail release
 
-The Finance tab **Semakan Fiuu VT** displays the Gmail reconciliation dashboard. Finance and Super Admin users can request a full scan, post a verified stored match and stop reconciliation. The existing Owner account uses the Super Admin role for rollout controls. Scans seek payment success evidence. Finance reconciles bank settlement in the bank records.
+The Finance tab **Semakan Fiuu VT** displays the Gmail reconciliation dashboard. This release is scan-only: Finance and Super Admin users can request a scan and stop it, but cannot post Gmail matches. The existing Owner account uses the Super Admin role for scan controls. Scans seek payment success evidence. Finance reconciles bank settlement in the bank records.
 
 ## Mailbox authorization on iPhone
 
@@ -10,9 +10,9 @@ The Finance tab **Semakan Fiuu VT** displays the Gmail reconciliation dashboard.
 
 ## Deployment
 
-1. Record the current Vercel production deployment and commit as the rollback target. Run the database fixture, Vitest, TypeScript, Edge type-check and a production build. Verify that open and closed shifts route through the existing Finance ledger resolver.
+1. Record the current Vercel production deployment and commit as the rollback target. Run `node supabase/tests/fiuu_vt_gmail_local.mjs` with PGlite available, Vitest, TypeScript, Edge type-check and a production build. The disposable fixture must show that evidence can be matched without writing to the POS ledger, including for open and closed shifts.
 2. Configure `FIUU_GMAIL_ORGANIZATION_ID` and a random base64url `FIUU_GMAIL_WORKER_KEY` of at least 256 bits in Edge Function Secrets. Store the same values as `fiuu_gmail_organization_id` and `fiuu_gmail_worker_key` in Supabase Vault, alongside `fiuu_gmail_worker_url` pointing to the same project's `/functions/v1/fiuu-gmail` endpoint. Enter these values using the protected secrets interfaces. [Supabase Vault](https://supabase.com/dashboard/project/mtygxueknokcihofdttl/integrations/vault/secrets)
-3. Apply `20261208150155_fiuu_vt_gmail_evidence` and `20261208150648_fiuu_vt_gmail_cron` in order and confirm both migration records. Use short lock timeouts so migration contention cannot hold up a kiosk for an extended period. Deploy the `fiuu-gmail` Edge Function and verify unauthorized requests return HTTP 401. Stage the Vercel build for the same Git commit, check the Finance route with each permitted role and a cashier, and validate POS health before promotion.
+3. Apply only `20261208150155_fiuu_vt_gmail_evidence`, `20261208150648_fiuu_vt_gmail_cron` and `20261211150000_fiuu_gmail_scan_only` in order and confirm their migration records. Do not start the job before the scan-only migration is in place. Deploy the `fiuu-gmail` Edge Function and verify unauthorized requests return HTTP 401. Stage the Vercel build for the same Git commit. Check the Finance route with the permitted roles and a cashier, verify both posting actions are rejected using synthetic data, and validate POS health before promotion.
 4. Enable the named job after the deployed worker and its server credentials have passed verification. In Finance HQ, use **Aktifkan imbasan automatik** so pages can be compared with the audited queue. Use **Semak Semua Sekarang** to restart from the oldest open review. Verify successive one-minute ticks, a recent Gmail token refresh, evidence counts, discrepancy reasons and updated dashboard timestamps.
 
    ```sql
@@ -20,7 +20,7 @@ The Finance tab **Semakan Fiuu VT** displays the Gmail reconciliation dashboard.
    FROM cron.job WHERE jobname = 'fiuu-gmail-scan';
    ```
 
-5. Post one eligible reviewed transaction first. Verify the payment reference, one sale, one QR payment, receipt, stock movement, Finance totals and the original shift. A closed shift retains its closure record and receives the existing QR late-posting adjustment. When the first posting and dashboard checks pass, Super Admin can use **Aktifkan auto rekonsiliasi**. Verify the job's next eligible posting and audit record. The posting stage handles up to five matches per scan and leaves conflicts in manual review.
+5. Confirm `posting_enabled = false`, successful scan runs, and no Gmail reconciliation posting audit entries from the rollout. Do not post manually or automatically, or create a test payment. Any later posting release requires separate authorization and implementation.
 
 ## Rollback
 
@@ -32,4 +32,4 @@ The Finance tab **Semakan Fiuu VT** displays the Gmail reconciliation dashboard.
    ```
 
 2. Roll back Vercel to the recorded production deployment, then check `rkj.one`, Finance and POS availability. Preserve posted receipts, stock movements, shift adjustments and evidence. Any financial reversal must use the existing audited Finance procedure.
-3. After correcting the failure, verify the replacement build and restore the cron job. Use **Tetapkan semula hentian** to clear the stop and start with scan-only operation before restoring automatic posting.
+3. After correcting the failure, verify the replacement build and restore the cron job. Use **Tetapkan semula hentian** to clear the stop and resume scan-only operation.

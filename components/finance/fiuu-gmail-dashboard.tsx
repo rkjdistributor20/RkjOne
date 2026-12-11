@@ -12,7 +12,6 @@ import { mytDateTime } from '@/lib/myt';
 
 type Automation = {
  enabled: boolean;
- posting_enabled: boolean;
  stopped: boolean;
  last_success_at: string | null;
  scanned_through: string | null;
@@ -55,7 +54,7 @@ function time(value: string | null) {
  return value ? `${mytDateTime(value)} MYT` : '—';
 }
 
-export function FiuuGmailDashboard({ canManage, onPosted }: { canManage: boolean; onPosted: () => void }) {
+export function FiuuGmailDashboard({ canManage }: { canManage: boolean }) {
  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
  const [loading, setLoading] = useState(true);
  const [error, setError] = useState('');
@@ -81,20 +80,16 @@ export function FiuuGmailDashboard({ canManage, onPosted }: { canManage: boolean
   return () => abort.abort();
  }, [branch, from, through, shift, revision]);
 
- async function act(action: string, messageId?: string) {
-  if (action === 'enable_posting' && !window.confirm('Aktifkan pengeposan automatik untuk padanan Gmail yang layak?')) return;
-  if (action === 'match' && !window.confirm('Pos padanan Gmail ini kepada jualan dan syif asal?')) return;
-  setPending(messageId ?? action);
+ async function act(action: 'scan' | 'scan_only' | 'disable' | 'stop' | 'reset_stop') {
+  setPending(action);
   try {
    const response = await fetch(ENDPOINT, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, messageId }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }),
    });
    const result = await response.json();
-   if (!response.ok) throw new Error(result.status === 'SCAN_INCOMPLETE'
-    ? 'Tunggu sehingga imbasan sejarah selesai.' : result.error ?? 'Tindakan gagal.');
+   if (!response.ok) throw new Error(result.error ?? 'Tindakan gagal.');
    toast.success(action === 'scan' ? 'Imbasan penuh dijadualkan untuk kitaran seterusnya.'
-    : action === 'match' ? 'Padanan dipos kepada syif asal.' : 'Tetapan automasi dikemas kini.');
-   if (action === 'match') onPosted();
+    : 'Tetapan automasi dikemas kini.');
   } catch (failure) {
    toast.error(failure instanceof Error ? failure.message : 'Tindakan gagal.');
   } finally {
@@ -118,7 +113,7 @@ export function FiuuGmailDashboard({ canManage, onPosted }: { canManage: boolean
       {HEALTH[automation.health] ?? automation.health}
      </Badge>
     </CardTitle>
-    <p className="text-xs text-muted-foreground">{automation.posting_enabled ? 'Imbasan dan pengeposan automatik' : 'Imbasan Gmail dan semakan Finance HQ'} · Settlement bank disemak dalam rekod bank.</p>
+    <p className="text-xs text-muted-foreground">Imbasan sahaja · Pengeposan Gmail dimatikan. Settlement bank disemak dalam rekod bank.</p>
    </CardHeader>
    <CardContent className="space-y-4 pt-4">
     <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -133,7 +128,6 @@ export function FiuuGmailDashboard({ canManage, onPosted }: { canManage: boolean
      <Button variant="outline" disabled={loading} onClick={() => setRevision(value => value + 1)}>Muat semula</Button>
      {canManage && !automation.stopped && <>
       {!automation.enabled && <Button variant="outline" disabled={Boolean(pending)} onClick={() => void act('scan_only')}>Aktifkan imbasan automatik</Button>}
-      {!automation.posting_enabled && <Button variant="outline" disabled={Boolean(pending)} onClick={() => void act('enable_posting')}>Aktifkan auto rekonsiliasi</Button>}
       {automation.enabled && <Button variant="outline" disabled={Boolean(pending)} onClick={() => void act('disable')}>Matikan automasi</Button>}
      </>}
      {!automation.stopped && <Button variant="destructive" disabled={pending === 'stop'} onClick={() => void act('stop')}><ShieldAlert />Henti Kecemasan</Button>}
@@ -188,8 +182,6 @@ export function FiuuGmailDashboard({ canManage, onPosted }: { canManage: boolean
        {item.posted_at && <div><dt className="text-muted-foreground">Dipulihkan</dt><dd>{time(item.posted_at)}</dd></div>}
        {item.posting_error && <div><dt className="text-muted-foreground">Ralat pengeposan</dt><dd>{item.posting_error}</dd></div>}
       </dl>
-      {item.match_status === 'MATCHED' && !item.posted_at && <Button size="sm" variant="outline"
-       disabled={Boolean(pending) || automation.stopped} onClick={() => void act('match', item.message_id)}>Padankan Secara Manual</Button>}
      </details>)}
     </CardContent>
    </Card>

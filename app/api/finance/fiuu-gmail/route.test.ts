@@ -48,11 +48,23 @@ it('rejects a cross-origin control and denies posting enablement to Finance', as
  });
 });
 
-it('sends only the stored message ID and session identity for manual posting', async () => {
- mocks.rpc.mockResolvedValue({ data: { status: 'CONFLICT' }, error: null });
- const response = await POST(payload({ action: 'match', messageId: 'abcdef1234567890', amount: '0.01', organization: 'foreign' }));
- expect(response.status).toBe(409);
- expect(mocks.rpc).toHaveBeenCalledWith('fiuu_gmail_post', {
-  p_organization_id: profile.organization_id, p_actor_id: profile.id, p_message_id: 'abcdef1234567890',
+it.each(['FINANCE', 'SUPER_ADMIN'])('denies both posting actions to %s before opening the service client', async role => {
+ mocks.profile.mockResolvedValue({ ...profile, role });
+ for (const action of ['match', 'enable_posting']) {
+  const response = await POST(payload({ action, messageId: 'abcdef1234567890' }));
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ status: 'DISABLED' });
+ }
+ expect(mocks.client).not.toHaveBeenCalled();
+});
+
+it('keeps scan requests and owner scan-only controls available', async () => {
+ mocks.rpc.mockResolvedValue({ data: null, error: null });
+ expect(await (await POST(payload({ action: 'scan' }))).json()).toEqual({ status: 'QUEUED' });
+ expect((await POST(payload({ action: 'scan_only' }))).status).toBe(403);
+ mocks.profile.mockResolvedValue({ ...profile, role: 'SUPER_ADMIN' });
+ expect((await POST(payload({ action: 'scan_only' }))).status).toBe(200);
+ expect(mocks.rpc).toHaveBeenLastCalledWith('fiuu_gmail_control', {
+  p_organization_id: profile.organization_id, p_actor_id: profile.id, p_action: 'scan_only',
  });
 });

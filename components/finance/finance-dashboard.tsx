@@ -668,13 +668,7 @@ export function FinanceDashboard() {
  {canReviewFiuuVt && (
  <TabsContent value="fiuuvt" className="mt-4 space-y-4">
  {activeTab === 'fiuuvt' && (role === 'SUPER_ADMIN' || role === 'FINANCE') && (
- <FiuuGmailDashboard canManage={role === 'SUPER_ADMIN'} onPosted={() => {
-  setFiuuVtExactReviews(null);
-  void fetchFiuuVtReviews().then(queue => {
-   setFiuuVtReviews(queue.reviews);
-   setFiuuVtPendingCount(queue.pending_count);
-  }).catch(() => toast.error('Gagal memuat semula senarai semakan.'));
- }} />
+ <FiuuGmailDashboard canManage={role === 'SUPER_ADMIN'} />
  )}
  {tabLoading && activeTab === 'fiuuvt' ? (
  <ModuleLoading />) : (
