@@ -56,7 +56,7 @@ try {
    CREATE TABLE public.pos_fiuu_vt_attempts (id uuid PRIMARY KEY, payment_id uuid, op_type text, provider_order_id text, state text,
      result_json jsonb, expires_at timestamptz, launch_lease_expires_at timestamptz, processing_lease_token uuid,
      processing_lease_expires_at timestamptz);
-   ${sql('20261125120000_detach_fiuu_vt_shift_close').match(/CREATE TABLE public.pos_fiuu_vt_shift_closures \([\s\S]+?\n\);/)[0]}
+   ${legacyPostingFixture ? sql('20261125120000_detach_fiuu_vt_shift_close').match(/CREATE TABLE public.pos_fiuu_vt_shift_closures \([\s\S]+?\n\);/)[0] : ''}
    ${fn('20260826223000_harden_fiuu_fulfillment_concurrency', 'generate_pos_number')}
    ${fn('00010_functions_triggers', 'refresh_pos_daily_summary')}
    ${fn('00010_functions_triggers', 'apply_stock_movement')}
@@ -66,7 +66,7 @@ try {
    ${fn('20260804235500_fiuu_pos_dynamic_qr', 'process_pos_sale_internal')}
    ${fn(review, 'append_pos_fiuu_vt_review_event')}
    ${fn(review, 'resolve_pos_fiuu_vt_provider_error')}
-   ${sql(late).split('-- The daily summary displays')[0]}
+   ${legacyPostingFixture ? sql(late).split('-- The daily summary displays')[0] : ''}
    GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO service_role;
    ${sql('20261208150155_fiuu_vt_gmail_evidence')}
  `);
@@ -111,8 +111,10 @@ try {
  const wrongMerchant = await payment(closed, 3, 3 * 1440 - 120);
  const repeated = await payment(closed, 4, 3 * 1440 - 180);
  const shortage = await payment(open, 20, 5);
- await db.query('INSERT INTO public.pos_fiuu_vt_shift_closures VALUES($1,$2,$3,$4,$5)',
-  [closed,org,branch,[closedPayment.id,wrongMerchant.id,repeated.id],JSON.stringify({ closing_cash: 25, confirmed_qr_rm: 0 })]);
+ if (legacyPostingFixture) {
+  await db.query('INSERT INTO public.pos_fiuu_vt_shift_closures VALUES($1,$2,$3,$4,$5)',
+   [closed,org,branch,[closedPayment.id,wrongMerchant.id,repeated.id],JSON.stringify({ closing_cash: 25, confirmed_qr_rm: 0 })]);
+ }
 
  const privileges = await one(`SELECT has_function_privilege('authenticated','public.fiuu_gmail_post(uuid,text,uuid)','EXECUTE') AS cashier,
   has_schema_privilege('authenticated','fiuu_gmail','USAGE') AS private_schema,
@@ -187,7 +189,13 @@ try {
   { sales:posted, receipts:posted, payments:posted, deductions:posted });
  assert.deepEqual(await one('SELECT status,total_qr::float8 AS qr,transaction_count FROM pos_shifts WHERE id=$1',[closed]),
   { status:'CLOSED', qr:legacyPostingFixture ? 5 : 0, transaction_count:legacyPostingFixture ? 1 : 0 });
- assert.equal((await one("SELECT close_snapshot->>'confirmed_qr_rm' AS at_close FROM pos_fiuu_vt_shift_closures WHERE shift_id=$1",[closed])).at_close,'0');
+ if (legacyPostingFixture) {
+  assert.equal((await one("SELECT close_snapshot->>'confirmed_qr_rm' AS at_close FROM pos_fiuu_vt_shift_closures WHERE shift_id=$1",[closed])).at_close,'0');
+ } else {
+  assert.deepEqual(await one(`SELECT to_regclass('public.pos_fiuu_vt_shift_closures') IS NOT NULL AS shift_closure,
+   EXISTS (SELECT 1 FROM pg_proc WHERE proname='resolve_pos_fiuu_vt_review_for_shift') AS shift_resolver`),
+   { shift_closure:false, shift_resolver:false });
+ }
  assert.equal((await one("SELECT count(*)::int AS count FROM audit_logs WHERE action='FIUU_GMAIL_RECONCILED'")).count,posted);
  assert.equal((await one('SELECT coalesce(sum(total_qr),0)::float8 AS qr FROM pos_daily_summaries WHERE organization_id=$1',[org])).qr,
   legacyPostingFixture ? 7.5 : 0);
