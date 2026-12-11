@@ -28,6 +28,9 @@ export async function updateSession(request: NextRequest) {
  // make release metadata call Auth or hide the independent database probe.
  if ((request.method === 'GET' || request.method === 'HEAD') &&
   (pathname === '/api/health' || pathname === '/api/release')) return supabaseResponse;
+ // Only this static OAuth overview is public; Finance and POS are unchanged.
+ if ((request.method === 'GET' || request.method === 'HEAD') &&
+  pathname === '/fiuu-gmail-reconciliation') return supabaseResponse;
 
  const supabase = createServerClient<Database>(
  process.env.NEXT_PUBLIC_SUPABASE_URL!,

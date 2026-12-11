@@ -7,6 +7,7 @@ type PublicInfoShellProps = {
  eyebrow: string;
  title: string;
  intro: string;
+ updatedOn?: string;
  children: ReactNode;
 };
 
@@ -17,7 +18,7 @@ const links = [
  { href: '/terms', label: 'Terma' },
 ];
 
-export function PublicInfoShell({ eyebrow, title, intro, children }: PublicInfoShellProps) {
+export function PublicInfoShell({ eyebrow, title, intro, updatedOn = '21 Julai 2026', children }: PublicInfoShellProps) {
  return (
  <main className="min-h-screen bg-[#f6f1e7] px-5 py-8 text-[#14120f] sm:py-12">
  <section className="mx-auto max-w-3xl overflow-hidden rounded-[8px] border border-[#eadfca] bg-white shadow-xl shadow-[#b8871a]/10">
@@ -42,7 +43,7 @@ export function PublicInfoShell({ eyebrow, title, intro, children }: PublicInfoS
  <div className="space-y-7 px-6 py-8 text-sm leading-7 text-[#5f574f] sm:px-8">{children}</div>
 
  <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eadfca] bg-[#fbfaf7] px-6 py-5 text-sm sm:px-8">
- <p className="text-[#71695f]">RKJ Distributor Sdn. Bhd. · Dikemas kini 21 Julai 2026</p>
+ <p className="text-[#71695f]">RKJ Distributor Sdn. Bhd. · Dikemas kini {updatedOn}</p>
  <Link href="/login" className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#e9b127] px-4 font-semibold text-black transition-colors hover:bg-[#d19a10]">
  Log Masuk
  </Link>
