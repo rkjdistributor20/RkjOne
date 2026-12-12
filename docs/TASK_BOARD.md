@@ -252,6 +252,8 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 ## Backlog
 
+- Fiuu Gmail scan-only: [staging history, retention test and rollback plan](FIUU_GMAIL_STAGING_AUDIT_AND_ROLLBACK.md). Three targeted migrations and offline archive restore passed; production remains NO-GO pending Google scope approval, operational retention and isolated provider restore, worker OAuth, authenticated staging Preview and a verified rollback deployment.
+
 - Fiuu VT original-order recovery: explicit STATUS after QR display expiry;
   production verification requires the original cashier/official tablet and
   evidence of the next ordinary QR sale. No payment test or status override.

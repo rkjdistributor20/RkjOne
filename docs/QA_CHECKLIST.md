@@ -391,3 +391,13 @@ Current review findings to fix before UI/external integration:
 - In tests, confirm the original cashier on the same enrolled tablet can request STATUS after QR display expiry. Preserve callback validation and the current customer's cart; do not send SALE or VOID from recovery.
 - Confirm pending or missing provider results keep the original record unresolved and do not release a real active payment. On focus or reconnect, read the callback queue and RKJ state without resending STATUS.
 - For production verification, observe an existing original reference and the next ordinary QR sale with its receipt; do not create a test payment.
+
+## Fiuu Gmail retention and scan-only release
+
+- [x] Run the memory-only synthetic policy tests in `supabase/tests/fiuu_gmail_retention.test.mjs`.
+- [x] Rehearse logical replay, checkpoint verification, tenant isolation and stale scan cleanup using two synthetic in-memory databases (`supabase/tests/fiuu_gmail_restore_rehearsal.test.mjs`). This is not a physical restore.
+- [x] Verify staging dependencies and all three Gmail migration records on `lktggxwgaormnzfwcogx`. Confirm the schedule is inactive and direct posting is disabled.
+- [x] Restore an offline synthetic PostgreSQL data-directory archive into two fresh targets. Prove stale lease denial, external fixture tombstone replay and unchanged POS ledger (`fiuu_vt_gmail_local.mjs --archive-restore`).
+- [ ] Verify actual retention implementation, independent deletion-marker replay and backup expiry in a synthetic isolated rehearsal. The policy tests alone do not prove operational retention or a successful restore.
+- [ ] Restore a provider backup from an exclusively synthetic source to a disposable cloud target. Confirm the provider retention configuration separately from observing the full 30-day policy window.
+- [ ] Record the known-good rollout target and verify the emergency-stop/rollback checks in [the staging plan](FIUU_GMAIL_STAGING_AUDIT_AND_ROLLBACK.md).

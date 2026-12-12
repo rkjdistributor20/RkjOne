@@ -1,6 +1,6 @@
 // Disposable PostgreSQL, exercising the production ledger functions with synthetic inputs.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -29,6 +29,74 @@ const stock = randomUUID();
 const review = '20261121210000_harden_fiuu_vt_provider_error_quarantine';
 const late = '20261125121000_post_late_fiuu_vt_to_original_shift';
 const legacyPostingFixture = process.argv.includes('--legacy-posting-fixture');
+const withArchiveRestore = process.argv.includes('--archive-restore');
+
+// This is an offline PG data-directory archive, NOT a Supabase backup. The
+// journal is fixture data held outside the archive, not a deployed purge job.
+async function rehearseArchiveRestore({ messageId, targetOrg }) {
+ const oldLease = randomUUID();
+ const archivedRun = randomUUID();
+ const ledgerFingerprint = async (database) => {
+  const hash = createHash('sha256');
+  // Hard-coded ledger relations only; no deletion targets or credentials.
+  for (const table of ['pos_online_payments', 'pos_transactions', 'pos_receipts', 'pos_payments',
+   'pos_stock_deductions', 'inventory_balances', 'stock_movements', 'pos_shifts', 'pos_daily_summaries']) {
+   const { rows } = await database.query(`SELECT to_jsonb(r)::text AS row FROM public.${table} r ORDER BY 1`);
+   hash.update(JSON.stringify([table, rows]));
+  }
+  return hash.digest('hex');
+ };
+ const baseline = await ledgerFingerprint(db);
+ await db.query("INSERT INTO fiuu_gmail.runs (id,organization_id,started_at,finished_at,status) VALUES ($1,$2,now()-interval '40 days',now()-interval '40 days','SUCCEEDED')",
+  [archivedRun, targetOrg]);
+ await db.query("UPDATE fiuu_gmail.controls SET run_id=$1,lease_until=now()+interval '2 hours',scan_requested=true WHERE organization_id=$2",
+  [oldLease, targetOrg]);
+ const archive = await db.dumpDataDir();
+ assert.ok(archive.size > 0);
+ const archiveId = createHash('sha256').update(Buffer.from(await archive.arrayBuffer())).digest('hex');
+ const tombstones = Object.freeze({ archiveId, targetOrg, messageId, archivedRun });
+
+ // Simulate deletion after backup. Only synthetic keys from the fixture.
+ assert.equal((await db.query('DELETE FROM fiuu_gmail.receipts WHERE organization_id=$1 AND message_id=$2',
+  [targetOrg, messageId])).affectedRows, 1);
+ assert.equal((await db.query('DELETE FROM fiuu_gmail.runs WHERE organization_id=$1 AND id=$2',
+  [targetOrg, archivedRun])).affectedRows, 1);
+ for (let attempt = 1; attempt <= 2; attempt++) {
+  const restored = await PGlite.create({ loadDataDir: archive });
+  const read = async (statement, args = []) => (await restored.query(statement, args)).rows[0];
+  try {
+   assert.equal(await ledgerFingerprint(restored), baseline);
+   const readDeleted = () => read(`SELECT
+    EXISTS(SELECT 1 FROM fiuu_gmail.receipts WHERE organization_id=$1 AND message_id=$2) AS evidence,
+    EXISTS(SELECT 1 FROM fiuu_gmail.runs WHERE organization_id=$1 AND id=$3) AS old_log`,
+    [targetOrg, messageId, archivedRun]);
+   assert.deepEqual(await readDeleted(), { evidence: true, old_log: true });
+   assert.equal((await read('SELECT run_id FROM fiuu_gmail.controls WHERE organization_id=$1', [targetOrg])).run_id, oldLease);
+   assert.equal((await read("SELECT active FROM cron.job WHERE jobname='fiuu-gmail-scan'")).active, false);
+   assert.equal(tombstones.archiveId, archiveId);
+   await restored.transaction(async (tx) => {
+    await tx.query("UPDATE fiuu_gmail.controls SET automation_enabled=false,posting_enabled=false,scan_requested=false,emergency_stopped=true,run_id=NULL,lease_until=NULL,range_start=NULL,range_end=NULL,page_token=NULL,scheduler_request_id=NULL WHERE organization_id=$1",
+     [tombstones.targetOrg]);
+    await tx.query('DELETE FROM fiuu_gmail.receipts WHERE organization_id=$1 AND message_id=$2',
+     [tombstones.targetOrg, tombstones.messageId]);
+    await tx.query('DELETE FROM fiuu_gmail.runs WHERE organization_id=$1 AND id=$2',
+     [tombstones.targetOrg, tombstones.archivedRun]);
+   });
+   assert.deepEqual(await readDeleted(), { evidence: false, old_log: false });
+   assert.equal((await read('SELECT public.fiuu_gmail_claim($1) AS claim', [targetOrg])).claim, null);
+   assert.equal((await read("SELECT public.fiuu_gmail_record($1,$2,'{}'::jsonb) AS accepted", [targetOrg, oldLease])).accepted, false);
+   assert.deepEqual((await read('SELECT public.fiuu_gmail_post($1,$2,NULL) AS result', [targetOrg, messageId])).result,
+    { status: 'DISABLED' });
+   await assert.rejects(restored.query('UPDATE fiuu_gmail.controls SET posting_enabled=true WHERE organization_id=$1', [targetOrg]),
+    { code: '23514' });
+   assert.equal(await ledgerFingerprint(restored), baseline);
+   console.log(`Offline PostgreSQL archive restore ${attempt}/2 passed: deleted rows suppressed, old lease denied, ledger unchanged.`);
+  } finally {
+   await restored.close();
+  }
+ }
+ console.log(`Synthetic archive sha256=${archiveId}; POS ledger sha256=${baseline}`);
+}
 
 try {
  await db.exec(`
@@ -232,6 +300,9 @@ try {
  await call('control',[org,manager,'scan_only']);
  await db.exec('SELECT fiuu_gmail.dispatch(); SELECT fiuu_gmail.dispatch();');
  assert.equal((await call('dashboard',[org,finance])).automation.scheduler_error,'WORKER_HTTP_401');
+ if (withArchiveRestore && !legacyPostingFixture) {
+  await rehearseArchiveRestore({ messageId: openMail.gmailMessageId, targetOrg: org });
+ }
  console.log(legacyPostingFixture ? 'Legacy fixture passed (synthetic ledger only).'
   : 'Scan-only fixture passed: matched evidence, Finance scope, both posting paths disabled, zero ledger writes, scheduler and emergency stop.');
 } finally {
