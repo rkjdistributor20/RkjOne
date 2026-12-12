@@ -4,6 +4,11 @@ Last updated: 2026-11-04
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- Isolated STATUS callback: run the [staging-only HTTP rehearsal](FIUU_VT_STATUS_HTTP_ISOLATION.md)
+  with signed, unsigned, expired, out-of-scope and duplicate cases. Confirm
+  that the native attempt stays prepared, evidence is stored separately, and
+  rollback restores the baseline. No production, Gmail, or Fiuu call.
+
 - System health: verify 15 checks in Preview, no admin DB use for a denied
   session, and sanitized/no-store errors. Check partial and unavailable DB reads,
   unknown migration evidence, and stale-refresh indication. For live VT do not

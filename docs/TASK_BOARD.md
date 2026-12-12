@@ -4,6 +4,11 @@ Last updated: 2026-11-04
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- Fiuu VT STATUS isolated release: `Review`. Private evidence relay and
+  staging-only HTTP rehearsal are on the standalone STATUS branch. Production
+  remains off; native Fiuu compatibility and production rollout are separate
+  decisions. See the [STATUS runbook](FIUU_VT_STATUS_HTTP_ISOLATION.md).
+
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
   Validate with original references and no new production payment.

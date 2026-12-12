@@ -24,6 +24,9 @@ export async function updateSession(request: NextRequest) {
  // The exact login handler validates credentials and profile itself. An old
  // session must not preempt this POST or add another Auth call during an outage.
  if (pathname === '/api/auth/login' && request.method === 'POST') return supabaseResponse;
+ // The exact STATUS evidence ingress authenticates its own short-lived HMAC.
+ // The existing VT result callback and every other POS route retain session auth.
+ if (pathname === '/api/pos/fiuu-vt/status-evidence' && request.method === 'POST') return supabaseResponse;
  // Public status endpoints do not inspect the viewer. A stale session must not
  // make release metadata call Auth or hide the independent database probe.
  if ((request.method === 'GET' || request.method === 'HEAD') &&
