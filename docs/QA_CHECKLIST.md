@@ -1,8 +1,21 @@
 # RKJ One QA Checklist
 
-Last updated: 2026-11-04
+Last updated: 2026-12-14
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
+
+- Sale timezone: run the snapshot/ordinary PostgreSQL tests with a UTC caller
+  and a MYT 00:05 ledger row. Verify MYT totals, restored caller timezone and
+  unchanged body/owner/security/ACL metadata. Require both exact function
+  prerequisites before migration `20261214013000`; missing Staging prerequisites
+  must abort. Verify the exact migration source and two function configurations
+  after deployment without generating a live sale.
+- Historical recovery: authenticated Fiuu evidence must match original order,
+  merchant, gross MYR amount, provider reference and paid time. Recheck callbacks,
+  original closure/actor, duplicate baskets/references/tenders and stock before
+  each official resolver. Verify one sale/receipt, original prices and tenders,
+  exact stock movements, reviewer audit and raw daily totals afterwards. A failed
+  observation or missing order is insufficient to confirm no charge.
 
 - OMEGA: execute SQL tests for captured mixed tender after price edits,
   malformed evidence, rollback/idempotency, shared ingredients/missing balances,

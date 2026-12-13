@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const migration = readFileSync(resolve(process.cwd(),
  'supabase/migrations/20261213100000_preserve_fiuu_vt_captured_pricing.sql'), 'utf8');
+const timezoneMigration = readFileSync(resolve(process.cwd(),
+ 'supabase/migrations/20261214013000_set_pos_sale_business_timezone.sql'), 'utf8');
 function existingFunction(filename: string, name: string) {
  const source = readFileSync(resolve(process.cwd(), 'supabase/migrations', filename), 'utf8');
- const start = source.indexOf(`CREATE OR REPLACE FUNCTION public.${name}(`);
+ let start = source.indexOf(`CREATE OR REPLACE FUNCTION public.${name}(`);
+ if (start < 0) start = source.indexOf(`CREATE OR REPLACE FUNCTION ${name}(`);
  const end = source.indexOf('\n$$;', start);
  if (start < 0 || end < 0) throw new Error(`Existing function unavailable: ${name}`);
  return source.slice(start, end + 4);
@@ -110,6 +113,50 @@ describe('captured Fiuu VT immutable snapshot posting', () => {
   expect(await count('pos_receipts')).toBe(0);
   expect(await count('stock_movements')).toBe(0);
  }
+
+ async function realDailySummaryFixture() {
+  await db.exec(`
+   SET timezone='UTC';
+   ALTER TABLE public.pos_transactions ADD COLUMN created_at timestamptz DEFAULT
+    (((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date + time '00:05') AT TIME ZONE 'Asia/Kuala_Lumpur');
+   ALTER TABLE public.stock_items ADD COLUMN name text DEFAULT 'Fixture ingredient';
+   CREATE TABLE public.pos_daily_summaries(organization_id uuid,branch_id uuid,summary_date date,
+    total_sales numeric,total_cash numeric,total_qr numeric,transaction_count integer,
+    void_count integer,refund_count integer,updated_at timestamptz,
+    PRIMARY KEY(organization_id,branch_id,summary_date));
+   CREATE FUNCTION public.validate_pos_sale_stock(uuid,jsonb) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+  `);
+  await db.exec(existingFunction('00010_functions_triggers.sql', 'refresh_pos_daily_summary'));
+  await db.exec(existingFunction('20260804235500_fiuu_pos_dynamic_qr.sql', 'process_pos_sale_internal'));
+ }
+
+ async function postForTimezone(processor: string) {
+  if (processor === 'snapshot') return post();
+  return db.query(`SELECT public.process_pos_sale_internal($1,$2,$3,$4,'MIXED',5,5,0,NULL,NULL,NULL)`,
+   [actor,shift,branch,JSON.stringify(payload().items)]);
+ }
+
+ it.each(['snapshot','ordinary'])('reproduces %s summary omission for a MYT-midnight row under UTC', async (processor) => {
+  await realDailySummaryFixture();
+  await postForTimezone(processor);
+  const result = await db.query('SELECT total_sales,transaction_count FROM public.pos_daily_summaries');
+  expect(result.rows).toEqual([{ total_sales: '0', transaction_count: 0 }]);
+ });
+
+ it.each(['snapshot','ordinary'])('scopes MYT to the %s processor and real nested aggregator without changing the UTC caller', async (processor) => {
+  await realDailySummaryFixture();
+  const aclBefore = await db.query("SELECT proname,prosrc,prosecdef,proowner,proacl::text FROM pg_proc WHERE proname IN ('process_pos_fiuu_vt_snapshot_sale','process_pos_sale_internal') ORDER BY proname");
+  await db.exec(timezoneMigration);
+  await postForTimezone(processor);
+  expect((await db.query('SELECT total_sales,total_cash,total_qr,transaction_count FROM public.pos_daily_summaries')).rows)
+   .toEqual([{ total_sales: '10', total_cash: '5', total_qr: '5', transaction_count: 1 }]);
+  expect((await db.query("SELECT current_setting('timezone') AS zone")).rows).toEqual([{ zone: 'UTC' }]);
+  const configs = await db.query<{ proconfig: string[] }>("SELECT proconfig FROM pg_proc WHERE proname IN ('process_pos_fiuu_vt_snapshot_sale','process_pos_sale_internal')");
+  expect(configs.rows).toHaveLength(2);
+  for (const row of configs.rows) expect(row.proconfig).toContain('TimeZone=Asia/Kuala_Lumpur');
+  expect((await db.query("SELECT proname,prosrc,prosecdef,proowner,proacl::text FROM pg_proc WHERE proname IN ('process_pos_fiuu_vt_snapshot_sale','process_pos_sale_internal') ORDER BY proname")).rows)
+   .toEqual(aclBefore.rows);
+ });
 
  it('migrates both real authorized resolvers to the private snapshot processor', async () => {
   const definitions = await db.query<{ definition: string }>(`SELECT pg_get_functiondef(oid) AS definition

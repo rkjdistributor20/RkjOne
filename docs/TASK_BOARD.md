@@ -1,13 +1,26 @@
 # RKJ One Task Board
 
-Last updated: 2026-11-04
+Last updated: 2026-12-14
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 - Done — OMEGA hardening deployed: immutable VT pricing, aggregate/locked stock,
-  ledger grants and backend recovery monitoring/HQ alerts. Blocked — independent
-  provider settlement matching requires Fiuu authentication/evidence. Exact
-  validation and Production evidence: `OMEGA_RELEASE_2026-12-13.md`.
+  ledger grants and backend recovery monitoring/HQ alerts. All 36 Fiuu portal
+  accounts and 72 November/December reports were verified on 14 December.
+  Official recovery posted 93 payments/RM847.50 with independent receipt,
+  original-shift/cashier, price, stock and daily-summary verification.
+  Blocked — 25 positive payments/RM290.50 require stock, same-basket or foreign
+  callback review; 912 failed observations need final negative provider proof;
+  166 absent orders remain unverified. These counts partition the original
+  1,196-row snapshot, not the changing live queue. Private evidence stays out of Git.
+  Prior release evidence: `OMEGA_RELEASE_2026-12-13.md`.
+- Review — exact migration `20261214013000` scopes both sale processors to MYT
+  so midnight rows reach the existing daily aggregator. Real PostgreSQL tests
+  reproduce both UTC omissions and verify fixed totals, caller restoration and
+  unchanged function bodies/owners/ACLs. Production rollback rehearsal passed.
+  Staging lacks the snapshot-helper prerequisite; its strict rehearsal aborted
+  without persistent changes. Promote the prerequisite bundle deliberately before
+  applying this migration there; do not bypass the missing-function check.
 
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
