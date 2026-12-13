@@ -9,9 +9,9 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   accounts and 72 November/December reports were verified on 14 December.
   Official recovery posted 93 payments/RM847.50 with independent receipt,
   original-shift/cashier, price, stock and daily-summary verification.
-  Blocked — 25 positive payments/RM290.50 require stock, same-basket or foreign
-  callback review; 912 failed observations need final negative provider proof;
-  166 absent orders remain unverified. These counts partition the original
+  Blocked — 26 positive payments/RM294.00 require stock, same-basket, foreign
+  callback or verified-trial review; 940 failed observations need final negative
+  provider proof; 137 absent orders remain unverified. These counts partition the original
   1,196-row snapshot, not the changing live queue. Private evidence stays out of Git.
   Prior release evidence: `OMEGA_RELEASE_2026-12-13.md`.
 - Done — Production migration `20261214013000` scopes both sale processors to MYT
@@ -24,10 +24,14 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   Staging lacks the snapshot-helper prerequisite; its strict rehearsal aborted
   without persistent changes. Promote the prerequisite bundle deliberately before
   applying this migration there; do not bypass the missing-function check.
-- In Progress — authenticated historical parent merchant evidence contains an
-  original BR001 order absent from account01 reports. Treat branch-account
-  absence counts above as a checkpoint while reviewing additional parent reports;
-  require exact ownership, original order, reference and gross amount matching.
+- Done — two additional authenticated historical-parent reports matched 29
+  BR001 orders absent from account01 reports: 28 failed observations and one
+  settled, verified trial payment. The trial remains isolated from ordinary
+  sale recovery. All 26 held positive cases now have separately labelled portal
+  evidence and reviewer audits in Finance HQ; their financial fields and prior
+  evidence remain unchanged. Four newer live cases were assessed separately
+  at the closing snapshot (two quarantined Failed observations, two Pending);
+  do not represent the historical remainder as the changing live queue.
 
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
