@@ -14,8 +14,27 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   merchant, gross MYR amount, provider reference and paid time. Recheck callbacks,
   original closure/actor, duplicate baskets/references/tenders and stock before
   each official resolver. Verify one sale/receipt, original prices and tenders,
-  exact stock movements, reviewer audit and raw daily totals afterwards. A failed
-  observation or missing order is insufficient to confirm no charge.
+  exact stock movements, reviewer audit and raw/operational daily totals afterwards.
+  Exact authenticated final Failed evidence must bind order, merchant, gross MYR,
+  reference and lifecycle, without conflicting success or financial links. Final
+  Failed under the official Fiuu final-status contract may support no-charge
+  resolution. Error 99 alone, absence, timeout or unrelated lookup errors do not.
+- Foreign review: require an independently audited report and current UTC payment
+  fingerprint. Preserve the original foreign event; never relabel it to bypass
+  eligibility. Positive posting must retain captured prices, one receipt and
+  exact stock deductions. Original closed-shift QR/sales totals increase by the
+  captured amount and count by one; all other closure fields remain unchanged.
+  Negative related-order review must reject any own success/active lease/link,
+  retain the different order's provenance and create no sale, stock or shift change.
+- Latest verified reconciliation checkpoint: 101 original PAID/RM925.50, 941
+  original no-charge and 154 original unresolved; three new no-charge and one
+  natural PAID/RM7.00 are separate. Trial RM3.50 retains both markers and operational
+  exclusion. Four count-attribution postings/RM44.50 independently verified:
+  seven original-price item rows, 22 exact sale movements, full evidence prefix
+  and nine raw/operational daily rows. Check paired bread reclassification nets
+  to zero, original count/capture immutable and no receipt/stock is fabricated.
+  Remaining positive holds: 13 stock + five nearby baskets. Support request
+  for 136 absent orders was sent; no response or search absence is no-charge proof.
 
 - OMEGA: execute SQL tests for captured mixed tender after price edits,
   malformed evidence, rollback/idempotency, shared ingredients/missing balances,

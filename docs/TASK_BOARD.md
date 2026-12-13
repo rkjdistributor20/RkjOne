@@ -9,10 +9,18 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   accounts and 72 November/December reports were verified on 14 December.
   Official recovery posted 93 payments/RM847.50 with independent receipt,
   original-shift/cashier, price, stock and daily-summary verification.
-  Blocked — 26 positive payments/RM294.00 require stock, same-basket, foreign
-  callback or verified-trial review; 940 failed observations need final negative
-  provider proof; 137 absent orders remain unverified. These counts partition the original
-  1,196-row snapshot, not the changing live queue. Private evidence stays out of Git.
+  Current verified checkpoint — 101 original payments/RM925.50 officially posted,
+  including one marked trial/RM3.50 excluded from operational trading. All 940
+  exact original Failed cases and one formerly absent case are officially
+  CONFIRMED_NOT_CHARGED. Original remainder: 154 = 136 absent + 13 stock + five
+  nearby-basket cases. Four newer cases are also resolved: three no-charge and
+  one natural PAID/RM7.00 without Finance override. Across the original 1,196
+  plus four new records: 1,046 resolved and 154 remaining. Of the later 1,107
+  requested records, 953 are resolved. Private evidence stays out of Git.
+  Closing integrity check at 03:24:15 MYT observed queue 157: all exact 154 scoped
+  orders plus three newer cases (BR005 QUARANTINED, BR024/BR025 PENDING), outside
+  this scope and not counted as resolved. Receipt/link/negative-stock defects zero;
+  worker at 03:24:03 HTTP200 covered all 36 branches without configuration/review errors.
   Prior release evidence: `OMEGA_RELEASE_2026-12-13.md`.
 - Done — Production migration `20261214013000` scopes both sale processors to MYT
   so midnight rows reach the existing daily aggregator. Real PostgreSQL tests
@@ -24,14 +32,31 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   Staging lacks the snapshot-helper prerequisite; its strict rehearsal aborted
   without persistent changes. Promote the prerequisite bundle deliberately before
   applying this migration there; do not bypass the missing-function check.
-- Done — two additional authenticated historical-parent reports matched 29
-  BR001 orders absent from account01 reports: 28 failed observations and one
-  settled, verified trial payment. The trial remains isolated from ordinary
-  sale recovery. All 26 held positive cases now have separately labelled portal
-  evidence and reviewer audits in Finance HQ; their financial fields and prior
-  evidence remain unchanged. Four newer live cases were assessed separately
-  at the closing snapshot (two quarantined Failed observations, two Pending);
-  do not represent the historical remainder as the changing live queue.
+- Done — 37 authenticated portal accounts / 74 reports, including two historical
+  parent reports. All 26 original held positives received evidence-only HQ audits;
+  three exact foreign SALE matches/RM30 and the marked trial/RM3.50 subsequently
+  posted through official resolvers with original provenance retained. Remaining
+  positive holds after four count-attribution postings: 18/RM216.00. Private audited foreign workflows were deployed
+  through migrations `20261214023000` (`4f885cf`) and `20261214024500` (`a214252`),
+  with exact Production rollback rehearsals. Final Failed evidence resolves only
+  the exact original attempt; trial markers and distinct paid replacements remain.
+- Done — user-approved support request for the 136 still-absent orders sent to
+  Fiuu on 14 December, 02:41 MYT; Sent and the exact attachment were verified.
+  Seven exact-order incoming-mail searches returned no matches; a known-proof
+  positive control matched. No reply or missing search result proves no charge.
+- Done — four stock-attribution cases/RM44.50 posted through the official RPC,
+  each separately committed after a complete financial rollback rehearsal.
+  Seven captured-price item rows and 22 sale movements independently verified;
+  original evidence including late-success provenance retained. Allocated bread
+  reclassification nets to zero; original count/capture and other ordinary BOM
+  deductions remain. No goods receipt was fabricated or replayed. Remaining:
+  13 stock and five nearby-basket cases. Historical 22-case packet superseded
+  by the 18-case local action review.
+- Done — full 1,168 tests/104 files and Next build passed before the final
+  late-success extension; then 29 targeted PostgreSQL tests, TypeScript and lint
+  passed, along with 138 API tests. Production exact-source release `f9227a5`
+  applied with source MD5 `30409240dfe0c6198650ec3ff20db43e`. Staging prerequisites
+  remain absent; no baseline guard was relaxed.
 
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
