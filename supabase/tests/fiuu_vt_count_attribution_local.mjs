@@ -82,6 +82,16 @@ try{
   assert.equal((await q('SELECT * FROM pos_transactions WHERE shift_id=$1',[x.shift])).length,1);
  });
  await test('UTC pin contract remains stable from MYT caller',async()=>{const x=await scenario();await db.exec("SET LOCAL timezone='Asia/Kuala_Lumpur';");assert.deepEqual(await pins(x),x.pins);await resolve(x);});
+ await test('original late-success review with matching stored SALE success uses official path without relabelling',async()=>{
+  const x=await scenario();await q("UPDATE pos_online_payments SET fiuu_vt_reconciliation_state='LATE_SUCCESS_REVIEW',provider_result=$2::jsonb WHERE id=$1",[x.payment,JSON.stringify({opType:'SALE',status:'00',transactionId:x.ref,orderId:'RKJ_'+x.payment.replaceAll('-','').toUpperCase()})]);await annotate(x);
+  const before=(await q('SELECT fiuu_vt_review_evidence AS e FROM pos_online_payments WHERE id=$1',[x.payment]))[0].e;
+  const r=await resolve(x,await pins(x));assert.equal(r.status,'PAID');
+  const [audit]=await q("SELECT old_values,new_values FROM audit_logs WHERE entity_id=$1 AND action='FIUU_VT_COUNT_LOSS_ATTRIBUTED'",[x.payment]);
+  assert.equal(audit.old_values.reconciliationState,'LATE_SUCCESS_REVIEW');assert.equal(audit.new_values.originalReviewState,'LATE_SUCCESS_REVIEW');
+  const after=(await q('SELECT fiuu_vt_review_evidence AS e FROM pos_online_payments WHERE id=$1',[x.payment]))[0].e;
+  assert.deepEqual(after.events.slice(0,-1),before.events);assert.equal(after.events.length,before.events.length+1);
+ });
+ await test('late-success review still rejects contradictory stored native outcome',async()=>{const x=await scenario();await q("UPDATE pos_online_payments SET fiuu_vt_reconciliation_state='LATE_SUCCESS_REVIEW',provider_result=$2::jsonb WHERE id=$1",[x.payment,JSON.stringify({opType:'VOID',status:'00',transactionId:x.ref})]);await annotate(x);await fails(x,/stored provider result/,await pins(x));});
  await test('changed row fingerprint rejects without positive credit',async()=>{const x=await scenario();await q("UPDATE pos_online_payments SET updated_at=clock_timestamp() WHERE id=$1",[x.payment]);await fails(x,/fingerprint/);});
  await test('stored native VOID/reversal/foreign reference contradicts even audited portal',async()=>{for(const result of[{opType:'VOID',status:'00'},{nested:{opType:'STATUS',status:'11'}},{opType:'SALE',status:'00',transactionId:'OTHER_REFERENCE'}]){const x=await scenario();await q('UPDATE pos_online_payments SET provider_result=$2::jsonb WHERE id=$1',[x.payment,JSON.stringify(result)]);await annotate(x);await fails(x,/stored provider result/,await pins(x));}});
  await test('provider reference owned by another organization rejects',async()=>{const x=await scenario();const other=randomUUID();await q('INSERT INTO organizations VALUES($1)',[other]);await q("INSERT INTO pos_online_payments(id,organization_id,provider,status,provider_transaction_id) VALUES($1,$2,'fiuu_vt','PAID',$3)",[randomUUID(),other,x.ref]);await fails(x,/owns this evidence/);});

@@ -169,7 +169,8 @@ BEGIN
    RAISE EXCEPTION 'Existing attribution differs or requires review'; END IF;
   RETURN a.result||jsonb_build_object('reused',true);
  END IF;
- IF p.status IS DISTINCT FROM 'QUARANTINED' OR p.fiuu_vt_review_required IS DISTINCT FROM true OR p.fiuu_vt_reconciliation_state IS DISTINCT FROM 'PROVIDER_ERROR_REVIEW'
+ IF p.status IS DISTINCT FROM 'QUARANTINED' OR p.fiuu_vt_review_required IS DISTINCT FROM true
+  OR p.fiuu_vt_reconciliation_state IS NULL OR p.fiuu_vt_reconciliation_state NOT IN('PROVIDER_ERROR_REVIEW','LATE_SUCCESS_REVIEW')
   OR p.transaction_id IS NOT NULL OR p.paid_at IS NOT NULL OR p.sale_payload->>'payment_method' IS DISTINCT FROM 'QR'
   OR (p.provider_transaction_id IS NOT NULL AND p.provider_transaction_id<>p_reference)
   OR (p.gateway_ref IS NOT NULL AND p.gateway_ref<>p_reference)
@@ -181,7 +182,7 @@ BEGIN
   OR EXISTS(SELECT 1 FROM public.pos_trial_payment_markers m WHERE m.payment_id=p.id)
   OR EXISTS(SELECT 1 FROM public.pos_trial_shift_markers m WHERE m.shift_id=s.id)
   OR NOT EXISTS(SELECT 1 FROM public.pos_fiuu_vt_shift_closures z WHERE z.shift_id=s.id AND z.organization_id=p.organization_id AND z.branch_id=p.branch_id AND p.id=ANY(z.review_payment_ids)) THEN
-  RAISE EXCEPTION 'Unposted original provider-error review required'; END IF;
+  RAISE EXCEPTION 'Unposted original provider-error or late-success review required'; END IF;
  v_portal:=public._pos_fiuu_count_portal_proof(p.id,p_reference);
  IF v_portal IS NULL THEN RAISE EXCEPTION 'Untouched audited authenticated positive portal proof required'; END IF;
  v_paid:=((v_portal->>'providerPaidAtMyt')||'+08:00')::timestamptz;
@@ -301,11 +302,11 @@ BEGIN
     AND q.fiuu_vt_review_evidence->'events'->-1->>'providerTransactionId'=p_reference) THEN RAISE EXCEPTION 'Immutable count/capture/batch/BOM/evidence history changed'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_old_payment_audits) old WHERE NOT EXISTS(
   SELECT 1 FROM public.audit_logs z WHERE z.id::text=old->>'id' AND to_jsonb(z)=old)) THEN RAISE EXCEPTION 'Original payment audit history changed'; END IF;
- v_event:=jsonb_build_object('basis',v_basis,'allocationId',v_id,'countId',c.id,'previousCountId',v_previous,'stockItemId',p_stock_id,'locationId',v_location,
+ v_event:=jsonb_build_object('basis',v_basis,'originalReviewState',p.fiuu_vt_reconciliation_state,'allocationId',v_id,'countId',c.id,'previousCountId',v_previous,'stockItemId',p_stock_id,'locationId',v_location,
   'quantity',v_needed,'unit',v_unit,'originalNegativeVariance',v_variance,'usedBefore',v_used,'correctiveMovementId',v_movement,'transactionId',v_tx,
   'providerTransactionId',p_reference,'portalEvidence',v_portal,'sourcePins',v_pins,'allocatedStockNetChange',0,'otherBomDeductions','ORDINARY_OFFICIAL_SALE','witnessedHandoffClaimed',false,'notes',btrim(p_notes));
  INSERT INTO public.audit_logs(organization_id,user_id,action,entity_type,entity_id,old_values,new_values)
- VALUES(p.organization_id,p_actor_id,'FIUU_VT_COUNT_LOSS_ATTRIBUTED','pos_online_payments',p.id,jsonb_build_object('status',p.status,'evidence',p.fiuu_vt_review_evidence),v_event);
+ VALUES(p.organization_id,p_actor_id,'FIUU_VT_COUNT_LOSS_ATTRIBUTED','pos_online_payments',p.id,jsonb_build_object('status',p.status,'reconciliationState',p.fiuu_vt_reconciliation_state,'evidence',p.fiuu_vt_review_evidence),v_event);
  v_result:=v_result||jsonb_build_object('attribution_id',v_id,'allocated_stock_net_change',0,'reused',false);
  UPDATE public.pos_fiuu_vt_count_attributions SET corrective_movement_id=v_movement,transaction_id=v_tx,result=v_result,completed_at=clock_timestamp() WHERE id=v_id;
  RETURN v_result;

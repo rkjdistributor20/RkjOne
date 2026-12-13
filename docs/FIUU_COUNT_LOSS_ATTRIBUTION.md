@@ -10,7 +10,8 @@ goods handoff. A real paid order is never inferred from a count or timeout.
 must derive its actual active Finance/Admin actor from the authenticated session.
 The private proof/hash functions have no browser or service-role execute grant.
 
-The narrow operation requires an unposted QUARANTINED provider-error payment,
+The narrow operation requires an unposted QUARANTINED provider-error or
+late-success review payment, preserving its original review-state provenance,
 original CLOSED shift/closure, authenticated independently audited positive
 portal export and an unchanged pricing snapshot. It supports exactly one PCS
 of bread from an unchanged original BOM. The first approved physical count
