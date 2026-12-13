@@ -15,7 +15,8 @@ by monitor HTTP 200 (21:10:05.090). DB heartbeat is 21:10:03.682 and independent
 observation 21:10:03.932, status 200, 1,954 ms, BR001–BR036, zero skipped branches,
 zero configuration/review-scan errors. One old detached payment was quarantined
 for official HQ review by the existing worker. Three durable HQ notifications
-were delivered: two SUPER_ADMIN and one FINANCE, zero unauthorized recipients.
+were created in the HQ inbox: two SUPER_ADMIN and one FINANCE, zero unauthorized
+recipients. Human receipt/read status was not verified.
 These are autonomous backend invocations, not manual calls with a copied secret.
 
 Historical classification snapshot: 16,176 Confirmed Paid (POS ledger),
