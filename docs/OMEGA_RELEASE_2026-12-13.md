@@ -1,6 +1,31 @@
 # RKJ OMEGA release evidence — 13 December 2026 MYT
 
-Status: critical validation passed; production deployment pending.
+Status: hardening deployed and backend monitoring observed; provider settlement
+reconciliation remains incomplete.
+
+Code commit: `3fef0126198dd0a7705ab9e16f4c99891abd29e6`, pushed to `master`.
+Production deployment: `dpl_9x43Hp2NY3Zm7YdxmtjoWh9TgzAn`, Ready at approximately
+21:09 MYT. Runtime logs show `rkj.one` traffic served by this release.
+All four exact migration versions are recorded; Production count is now 241.
+Independent post-commit reads confirm browser ledger UPDATE is denied, private
+helper execution is denied to browser/service roles, and both VT resolvers call it.
+
+At 21:10 MYT the backend recovery cron returned HTTP 200 (21:10:01.496), followed
+by monitor HTTP 200 (21:10:05.090). DB heartbeat is 21:10:03.682 and independent
+observation 21:10:03.932, status 200, 1,954 ms, BR001–BR036, zero skipped branches,
+zero configuration/review-scan errors. One old detached payment was quarantined
+for official HQ review by the existing worker. Three durable HQ notifications
+were delivered: two SUPER_ADMIN and one FINANCE, zero unauthorized recipients.
+These are autonomous backend invocations, not manual calls with a copied secret.
+
+Historical classification snapshot: 16,176 Confirmed Paid (POS ledger),
+9 Recovered via existing official resolution, 7 Confirmed Failed via official HQ
+resolution, 1,173 Manual Review Required, 30 Pending Verification, zero Financial
+Mismatch under the query's amount/tenant/branch/shift/cashier checks. The nine
+recovered entries predate this work and are not a recovery claim for this session.
+Separate snapshots differ slightly because live sales continue. No provider
+settlement comparison has been completed; cancelled/expired alone never count
+as confirmed failures. The existing Fiuu portal session needs authentication.
 
 Three actual specialist agents assisted the orchestrator: `payment_audit`,
 `independent_audit`, and `ops_audit`. Independent reviews were followed by
@@ -45,7 +70,7 @@ prove provider settlement. Ignored `outputs/omega/production-fleet-20261213.csv`
 contains all 36 branch aggregates. Query found zero PAID rows without sale links,
 zero duplicate sale links, zero provider transaction groups with duplicate PAID rows.
 
-Production Vercel observed Ready/Current: `dpl_5BpE19jqU5y32LfCDmNQyF38JFNx`,
+Previous Production Vercel observed Ready/Current: `dpl_5BpE19jqU5y32LfCDmNQyF38JFNx`,
 11 December CLI deployment from `codex/rkj-gmail-public-notice`. Commit `6475964`
 is preserved in this release so its approved public pages remain present.
 Supabase physical backup visible: 12 December 14:59:28 UTC / 22:59:28 MYT.
