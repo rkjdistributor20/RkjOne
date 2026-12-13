@@ -25,6 +25,25 @@ describe('Supabase middleware Auth availability', () => {
   }
   expect(mock.createServerClient).not.toHaveBeenCalled();
  });
+ it.each(['GET', 'HEAD'])('serves the exact public Gmail overview without Auth (%s)', async (method) => {
+  const response = await updateSession(new NextRequest('https://rkj.one/fiuu-gmail-reconciliation', {
+   method, headers: { cookie: 'sb-test-auth-token=stale' },
+  }));
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+  expect(mock.createServerClient).not.toHaveBeenCalled();
+ });
+ it('does not make child, write, or Finance routes public with the Gmail overview', async () => {
+  mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
+  for (const [path, method] of [
+   ['/fiuu-gmail-reconciliation/details', 'GET'],
+   ['/fiuu-gmail-reconciliation', 'POST'],
+   ['/finance', 'GET'],
+  ]) {
+   const response = await updateSession(new NextRequest(`https://rkj.one${path}`, { method }));
+   expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+  }
+  expect(mock.getUser).toHaveBeenCalledTimes(3);
+ });
  it('does not extend the bypass to neighboring URLs or non-read methods', async () => {
   mock.getUser.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
   expect((await updateSession(new NextRequest('https://rkj.one/api/health/extra'))).status).toBe(401);
