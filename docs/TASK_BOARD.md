@@ -14,13 +14,20 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   166 absent orders remain unverified. These counts partition the original
   1,196-row snapshot, not the changing live queue. Private evidence stays out of Git.
   Prior release evidence: `OMEGA_RELEASE_2026-12-13.md`.
-- Review — exact migration `20261214013000` scopes both sale processors to MYT
+- Done — Production migration `20261214013000` scopes both sale processors to MYT
   so midnight rows reach the existing daily aggregator. Real PostgreSQL tests
   reproduce both UTC omissions and verify fixed totals, caller restoration and
-  unchanged function bodies/owners/ACLs. Production rollback rehearsal passed.
+  unchanged function bodies/owners/ACLs. Production rollback rehearsal and exact
+  source-checksum/version verification passed. Rebuilt 19 stale 14 December
+  summaries through the official aggregator, each with locks and before/after
+  audit; all current-day raw ledger comparisons then matched.
   Staging lacks the snapshot-helper prerequisite; its strict rehearsal aborted
   without persistent changes. Promote the prerequisite bundle deliberately before
   applying this migration there; do not bypass the missing-function check.
+- In Progress — authenticated historical parent merchant evidence contains an
+  original BR001 order absent from account01 reports. Treat branch-account
+  absence counts above as a checkpoint while reviewing additional parent reports;
+  require exact ownership, original order, reference and gross amount matching.
 
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
