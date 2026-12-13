@@ -6,6 +6,7 @@ import {
  runFiuuVtRecovery,
 } from '../../../../lib/pos/fiuu-vt-recovery-worker';
 import { recordFiuuVtRecoverySuccess } from '../../../../lib/pos/fiuu-vt-recovery-heartbeat';
+import { recordFiuuVtRecoveryObservation } from '../../../../lib/pos/fiuu-vt-recovery-monitor';
 
 export const maxDuration = 60;
 
@@ -33,22 +34,36 @@ export async function GET(request: Request) {
   );
  }
 
+ const startedAt = Date.now();
  try {
   const run = await runFiuuVtRecovery();
-  if (run.status !== 200) return recoveryRunResponse(run);
+  if (run.status !== 200) {
+   await observe(run, startedAt);
+   return recoveryRunResponse(run);
+  }
   if (!await recordFiuuVtRecoverySuccess()) {
    console.error('[pos-fiuu-vt] recovery_heartbeat_record_failed');
+   await observe({ ...run, status: 503 }, startedAt);
    return NextResponse.json(
     { error: 'Fiuu VT recovery heartbeat could not be recorded' },
     { status: 503, headers: NO_STORE_HEADERS },
    );
   }
+  await observe(run, startedAt);
   return recoveryRunResponse(run);
  } catch {
   console.error('[pos-fiuu-vt] recovery_cron_failed');
+  await observe({ status: 503, body: {} }, startedAt);
   return NextResponse.json(
    { error: 'Fiuu VT recovery cron failed' },
    { status: 503, headers: NO_STORE_HEADERS },
   );
+ }
+}
+
+async function observe(run: Parameters<typeof recordFiuuVtRecoveryObservation>[0], startedAt: number) {
+ if (!await recordFiuuVtRecoveryObservation(run, Date.now() - startedAt)) {
+  // Monitoring failure must remain visible without changing payment decisions.
+  console.error('[pos-fiuu-vt] recovery_observation_record_failed');
  }
 }

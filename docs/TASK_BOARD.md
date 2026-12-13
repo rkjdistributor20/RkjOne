@@ -4,6 +4,10 @@ Last updated: 2026-11-04
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- In Progress — OMEGA: immutable VT pricing, aggregate/locked stock, ledger
+  grants, durable recovery monitoring and HQ alerts. Exact staging and production
+  gates/evidence: `OMEGA_RELEASE_2026-12-13.md`.
+
 - Fiuu VT QR conflict: keep the active-order lock, surface scoped recovery
   on the original tablet and distinguish display expiry from provider status.
   Validate with original references and no new production payment.

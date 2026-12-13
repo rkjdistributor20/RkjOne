@@ -1,5 +1,11 @@
 # RKJ One API Spec
 
+`GET /api/cron/fiuu-vt-monitor` requires the existing server-only CRON_SECRET
+Bearer authorization and returns no-store JSON: 200 recent, 503 stale/unavailable,
+401 unauthorized. It never changes payment/lane state and remains available when
+recovery is disabled. The recovery cron records sanitized observations separately
+from its existing success heartbeat. Both cron schedules run every minute.
+
 `POST /api/pos/qr-payments` keeps returning HTTP 409 when a different cart
 conflicts with a live Fiuu attempt. For an exact same cashier, open shift,
 branch and registered tablet enrollment, a full-Fiuu-VT QR with a distinct

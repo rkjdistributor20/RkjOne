@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
  createAdminClient: vi.fn(),
  getFiuuVtBranches: vi.fn(),
  recordFiuuVtRecoverySuccess: vi.fn(),
+ recordFiuuVtRecoveryObservation: vi.fn(),
  recoverReportedFiuuVtPayment: vi.fn(),
 }));
 
@@ -20,6 +21,9 @@ vi.mock('../../../../lib/pos/fiuu-vt-reliability', () => ({
 }));
 vi.mock('../../../../lib/pos/fiuu-vt-recovery-heartbeat', () => ({
  recordFiuuVtRecoverySuccess: mocks.recordFiuuVtRecoverySuccess,
+}));
+vi.mock('../../../../lib/pos/fiuu-vt-recovery-monitor', () => ({
+ recordFiuuVtRecoveryObservation: mocks.recordFiuuVtRecoveryObservation,
 }));
 
 import { GET } from './route';
@@ -91,6 +95,7 @@ beforeEach(() => {
  delete process.env.FIUU_VT_RECOVERY_ENABLED;
  mocks.getFiuuVtBranches.mockReturnValue(new Set(['BR001']));
  mocks.recordFiuuVtRecoverySuccess.mockResolvedValue(true);
+ mocks.recordFiuuVtRecoveryObservation.mockResolvedValue(true);
  mocks.recoverReportedFiuuVtPayment.mockResolvedValue('fulfilled');
  arrangeService();
 });
@@ -161,6 +166,9 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
   });
   expect(mocks.createAdminClient).toHaveBeenCalledTimes(1);
   expect(mocks.recordFiuuVtRecoverySuccess).toHaveBeenCalledTimes(1);
+  expect(mocks.recordFiuuVtRecoveryObservation).toHaveBeenCalledWith(
+   expect.objectContaining({ status: 200 }), expect.any(Number),
+  );
  });
 
  it('keeps the existing heartbeat healthy when only optional evidence verification fails', async () => {
@@ -241,6 +249,9 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
    error: 'Fiuu VT recovery heartbeat could not be recorded',
   });
   expect(mocks.recordFiuuVtRecoverySuccess).toHaveBeenCalledTimes(1);
+  expect(mocks.recordFiuuVtRecoveryObservation).toHaveBeenCalledWith(
+   expect.objectContaining({ status: 503 }), expect.any(Number),
+  );
  });
 
  it('does not record a heartbeat for an unsuccessful recovery run', async () => {
@@ -250,6 +261,17 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
 
   expect(response.status).toBe(503);
   expect(mocks.recordFiuuVtRecoverySuccess).not.toHaveBeenCalled();
+  expect(mocks.recordFiuuVtRecoveryObservation).toHaveBeenCalledWith(
+   expect.objectContaining({ status: 503 }), expect.any(Number),
+  );
+ });
+
+ it('preserves success heartbeat and lane availability when independent monitoring is unavailable', async () => {
+  mocks.recordFiuuVtRecoveryObservation.mockResolvedValue(false);
+  const response = await GET(request());
+  expect(response.status).toBe(200);
+  expect(mocks.recordFiuuVtRecoverySuccess).toHaveBeenCalledTimes(1);
+  expect(console.error).toHaveBeenCalledWith('[pos-fiuu-vt] recovery_observation_record_failed');
  });
 
  it('returns 503 without leaking details when the shared runner throws', async () => {
@@ -263,6 +285,9 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
   await expect(response.json()).resolves.toEqual({
    error: 'Fiuu VT recovery cron failed',
   });
+  expect(mocks.recordFiuuVtRecoveryObservation).toHaveBeenCalledWith(
+   { status: 503, body: {} }, expect.any(Number),
+  );
  });
 
  it('is scheduled every minute in vercel.json', () => {

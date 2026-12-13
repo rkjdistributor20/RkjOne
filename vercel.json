@@ -4,6 +4,10 @@
   {
    "path": "/api/cron/fiuu-vt-recover",
    "schedule": "* * * * *"
+  },
+  {
+   "path": "/api/cron/fiuu-vt-monitor",
+   "schedule": "* * * * *"
   }
  ]
 }

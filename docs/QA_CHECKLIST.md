@@ -4,6 +4,12 @@ Last updated: 2026-11-04
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- OMEGA: execute SQL tests for captured mixed tender after price edits,
+  malformed evidence, rollback/idempotency, shared ingredients/missing balances,
+  recipe concurrency, ledger grants and definer writes. Rehearse exact migrations
+  in Staging; verify both cron jobs and scoped deduplicated HQ notifications.
+  Current evidence/limits: `OMEGA_RELEASE_2026-12-13.md`.
+
 - System health: verify 15 checks in Preview, no admin DB use for a denied
   session, and sanitized/no-store errors. Check partial and unavailable DB reads,
   unknown migration evidence, and stale-refresh indication. For live VT do not

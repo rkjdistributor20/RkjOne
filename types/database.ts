@@ -11445,6 +11445,14 @@ export type Database = {
         Args: never
         Returns: string
       }
+      record_pos_fiuu_vt_recovery_observation: {
+        Args: { p_branch_codes: string[]; p_run_status: number; p_metrics: Json }
+        Returns: boolean
+      }
+      check_pos_fiuu_vt_recovery_monitor: {
+        Args: never
+        Returns: boolean
+      }
       record_pos_fiuu_vt_provider_error: {
         Args: {
           p_error_code: string

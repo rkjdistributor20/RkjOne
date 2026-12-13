@@ -5,6 +5,7 @@ const PUBLIC_API_PATHS = new Set([
  // Vercel Cron has no Supabase user session. This exact endpoint performs
  // its own fail-closed Authorization: Bearer CRON_SECRET validation.
  '/api/cron/fiuu-vt-recover',
+ '/api/cron/fiuu-vt-monitor',
  '/api/pos/qr-payments/webhook',
  '/api/sales-agent/payments/webhook',
  '/api/sales-agent/payments/fiuu/webhook',
