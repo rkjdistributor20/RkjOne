@@ -4,14 +4,23 @@ Last updated: 2026-12-14
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
-- In Progress — Owner prioritised prevention in live POS and explicitly allowed
-  the historical 153 to remain pending evidence. Implementing authenticated CASH
+- Done — Live POS prevention deployed at functional commit `94c266e` on
+  14 December. Owner allowed the historical 153 to remain pending evidence.
+  Delivered authenticated CASH
   checkout replay, QR original-order replay before mutable checks, current SALE
   client/device compatibility gates, durable pre-POST QR identity, delayed-response
   cart protection, serialized same-cart tender creation, visibility and HQ alerts
   for aged unreleased PENDING, MYT reversals and retained-cash daily summaries.
-  No fabricated stock or forced financial statuses. Validate fault paths in local
-  PostgreSQL/API tests, independently review, then deploy and verify Production.
+  No fabricated stock or forced financial statuses. 1,316 tests, TypeScript,
+  scoped lint, build and independent reviews passed. Exact five-migration
+  Production ROLLBACK rehearsal and rollback-absence check passed before the
+  atomic release; source hashes, RPCs, MYT settings and first-trigger ordering
+  were verified. Rebuilt 43 derived daily summaries with exported before/after
+  evidence; all 36 branches/current and prior MYT days then matched the raw net
+  ledger. Release/health ready and natural worker HTTP200 across36 branches
+  included the new monitor counters. All four receipt/link/stock integrity
+  counters were zero. Tablet clients must load the new POS bundle; old clients
+  fail closed for fresh gated sales. See `OMEGA_LIVE_PREVENTION_2026-12-14.md`.
 
 - Done — OMEGA hardening deployed: immutable VT pricing, aggregate/locked stock,
   ledger grants and backend recovery monitoring/HQ alerts. All 36 Fiuu portal

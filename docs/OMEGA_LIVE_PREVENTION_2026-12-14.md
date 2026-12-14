@@ -32,6 +32,23 @@ or resolve those historical financial reviews.
 
 ## Validation and release
 
+Functional commit `94c266e55984e84b5112b13674d57a0dbe1da779` reached
+Production on 14 December. The full suite passed1,316 tests across116 files;
+TypeScript, scoped lint, build and independent reviews passed. All five exact
+migrations passed the combined Production ROLLBACK rehearsal, with zero versions,
+tables or guard functions persisted afterward, then passed the atomic release.
+The post-release catalogue matched the source hashes and new function/trigger
+contracts; retained-cash body MD5 was `1858211345fac0c3a7f6ecad0ebee2c2`.
+
+At14:32 MYT,43 derived summaries were refreshed through the official aggregator
+with exported before/after values. An independent repeatable-read comparison of
+all36 branches across13–14 December found zero mismatches in six raw metrics.
+No financial transaction, stock or historical review update was part of that
+repair. At14:33 MYT, `/api/release` identified the functional commit,
+`/api/health` returned ready, and natural recovery reported HTTP200/all36
+branches with the new stalled counters. Paid-without-receipt, duplicate receipt,
+duplicate sale-link and negative inventory counters were all zero.
+
 Fault tests execute actual PostgreSQL sale, stock/FIFO and summary routines,
 including binding failure rollback, exact replay and changed identity. Component
 handlers are mechanically extracted and executed with deferred responses; this
