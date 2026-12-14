@@ -114,12 +114,20 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
   expect(awaitingQuery.eq).toHaveBeenCalledWith('status', 'PENDING');
   expect(awaitingQuery.eq).toHaveBeenCalledWith('fiuu_vt_review_required', false);
   expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining(
-   'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0)',
+   'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.',
   ));
-  expect(awaitingQuery.lte).toHaveBeenCalledWith('expires_at', expect.any(String));
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining('and(expires_at.is.null,created_at.lte.'));
   for (const field of ['paid_at', 'transaction_id', 'fiuu_vt_cashier_released_at']) {
    expect(awaitingQuery.is).toHaveBeenCalledWith(field, null);
   }
+ });
+
+ it('shows an aged intent with no native callback as operational attention, keeping its outcome unknown', async()=>{
+  const {admin,awaitingQuery}=adminWithRows([], [{id:'stalled',status:'PENDING',created_at:'2026-01-01T00:00:00Z',expires_at:'2026-01-01T00:03:00Z',provider_result:null,provider_transaction_id:null,fiuu_vt_review_required:false,fiuu_vt_cashier_released_at:null}]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response=await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews'));
+  expect(await response.json()).toMatchObject({reviews:[{status:'PENDING',automatic_status_matched:false,last_provider_evidence:null,operational_attention:{kind:'AGED_PENDING',attention_since:'2026-01-01T00:23:00.000Z',final_status_unknown:true}}]});
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining('expires_at.lte.'));
  });
 
  it('shows an expired recent SALE error that has no provider transaction ID', async () => {

@@ -35,6 +35,10 @@ export async function recordFiuuVtRecoveryObservation(
      skipped_branches: count(body.skippedBranches?.length),
      review_unavailable: body.automaticReview && 'error' in body.automaticReview ? 1 : 0,
      configuration_invalid: configurationInvalid,
+     stalled_examined: count(body.stalledPending?.examined),
+     stalled_attention: count(body.stalledPending?.attention),
+     stalled_deferred: count(body.stalledPending?.deferred),
+     stalled_truncated_branches: count(body.stalledPending?.truncatedBranches),
     },
    },
   );

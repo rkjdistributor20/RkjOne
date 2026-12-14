@@ -1,0 +1,32 @@
+[
+  {
+    "acl": "{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+    "md5": "a7471c1c312d2caebbfd4cbbf061006d",
+    "owner": "postgres",
+    "config": [
+      "search_path=public, pg_temp"
+    ],
+    "routine": "refresh_pos_daily_summary(uuid,uuid,date)",
+    "security_definer": false
+  },
+  {
+    "acl": "{postgres=X/postgres,service_role=X/postgres}",
+    "md5": "13adf62a1340ddbc10f780c1ab24436e",
+    "owner": "postgres",
+    "config": [
+      "search_path=pg_catalog, public"
+    ],
+    "routine": "refund_pos_transaction_internal(uuid,text,uuid)",
+    "security_definer": true
+  },
+  {
+    "acl": "{postgres=X/postgres,service_role=X/postgres}",
+    "md5": "45cd99a196930a086627318f63d62e49",
+    "owner": "postgres",
+    "config": [
+      "search_path=pg_catalog, public"
+    ],
+    "routine": "void_pos_transaction_internal(uuid,text,uuid)",
+    "security_definer": true
+  }
+]

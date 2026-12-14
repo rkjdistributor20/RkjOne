@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
  createClient: vi.fn(),
  enforceRateLimit: vi.fn(),
  getCurrentProfile: vi.fn(),
+ getFiuuVtFreshSaleReadinessError: vi.fn(),
  getOpenPosBranchShiftId: vi.fn(),
  getFiuuOpaConfig: vi.fn(),
  getFiuuOpaConfigurationFingerprint: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@/lib/pos/access', () => ({
 vi.mock('@/lib/pos/device-auth', () => ({
  assertOfficialPosDevice: mocks.assertOfficialPosDevice,
 }));
+vi.mock('@/lib/pos/fiuu-vt-sale-readiness', () => ({ getFiuuVtFreshSaleReadinessError: mocks.getFiuuVtFreshSaleReadinessError }));
 vi.mock('@/lib/supabase/inventory-rpc', () => ({
  inventoryRpc: mocks.inventoryRpc,
 }));
@@ -198,6 +200,7 @@ beforeEach(() => {
   role: 'STAFF',
  });
  mocks.getPosQrPaymentMode.mockReturnValue('fiuu');
+ mocks.getFiuuVtFreshSaleReadinessError.mockReturnValue(null);
  mocks.getOpenPosBranchShiftId.mockResolvedValue(SHIFT_ID);
  mocks.createClient.mockResolvedValue({});
  mocks.assertCanAccessPosBranch.mockResolvedValue(undefined);
@@ -428,8 +431,84 @@ describe('Fiuu VT new-sale branch gate', () => {
  });
 });
 
+describe('authenticated QR replay before current-sale validation', () => {
+ const cart = 'cart-1797246000000-original';
+ function original(change: Record<string, unknown> = {}) {
+  return {
+   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', amount_rm: 2.5,
+   branch_id: BRANCH_ID, shift_id: SHIFT_ID, created_by: '55555555-5555-4555-8555-555555555555',
+   provider: 'fiuu_vt', status: 'PAID', gateway_ref: '9000000001', checkout_url: null,
+   expires_at: '2026-01-01T00:00:00Z', provider_order_id: 'RKJ_AAAAAAAAAAAA4AAA8AAAAAAAAAAAAAAA',
+   fiuu_vt_cashier_released_at: '2026-01-01T00:00:01Z',
+   sale_payload: {
+    branchId: BRANCH_ID, shiftId: SHIFT_ID, cart_session_id: cart, payment_method: 'QR',
+    cash_amount: 0, qr_amount: 2.5, discount: 0, items: [{ product_id: PRODUCT_ID, quantity: 1 }],
+    pricing_snapshot: [{ product_id: PRODUCT_ID, quantity: 1, unit_price: 2.5, line_total: 2.5 }],
+    fiuu_environment: 'production', fiuu_device_id: '77777777-7777-4777-8777-777777777777',
+    fiuu_device_code: 'POS-BR001-TEST', fiuu_enrollment_generation: 1,
+   }, ...change,
+  };
+ }
+ it('returns committed PAID original before released/stock/price/SOP/shift/config/protocol gates', async () => {
+  const { adminQuery } = arrangeReadyPaymentPath();
+  adminQuery.maybeSingle.mockResolvedValueOnce({ data: original(), error: null });
+  mocks.getPosQrPaymentMode.mockReturnValue('manual');
+  mocks.inventoryRpc.mockRejectedValue(new Error('SOP changed'));
+  mocks.assertActivePosShiftMember.mockRejectedValue(new Error('shift closed'));
+  mocks.assertAreaManagerScheduledForPos.mockRejectedValue(new Error('schedule changed'));
+  mocks.getFiuuVtFreshSaleReadinessError.mockReturnValue('update required');
+  const response = await POST(paymentRequest(cart));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ payment: { status: 'PAID', environment: 'production', gateway_ref: '9000000001', reused: true } });
+  expect(mocks.inventoryRpc).not.toHaveBeenCalled();
+  expect(mocks.assertActivePosShiftMember).not.toHaveBeenCalled();
+  expect(mocks.assertAreaManagerScheduledForPos).not.toHaveBeenCalled();
+  expect(mocks.getFiuuVtFreshSaleReadinessError).not.toHaveBeenCalled();
+  expect(adminQuery.insert).not.toHaveBeenCalled();expect(adminQuery.update).not.toHaveBeenCalled();
+  expect(mocks.createFiuuDynamicQr).not.toHaveBeenCalled();
+ });
+ it.each([
+  { created_by: 'different-actor' }, { branch_id: 'other-branch' }, { shift_id: 'other-shift' }, { amount_rm: 3 },
+ ])('rejects a conflicting scope or amount before returning original %o', async change => {
+  const { adminQuery } = arrangeReadyPaymentPath();adminQuery.maybeSingle.mockResolvedValueOnce({ data: original(change), error: null });
+  const response = await POST(paymentRequest(cart));expect(response.status).toBe(409);expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+ it.each([
+  { fiuu_device_id: 'other-device' }, { fiuu_enrollment_generation: 2 }, { cart_session_id: 'different-cart' },
+  { items: [{ product_id: PRODUCT_ID, quantity: 2 }] }, { payment_method: 'MIXED', cash_amount: 1 },
+ ])('rejects a conflicting bound request or device %o', async change => {
+  const { adminQuery } = arrangeReadyPaymentPath();const p=original();
+  adminQuery.maybeSingle.mockResolvedValueOnce({ data: { ...p, sale_payload: { ...p.sale_payload, ...change } }, error: null });
+  expect((await POST(paymentRequest(cart))).status).toBe(409);expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+ it('fails closed on unavailable original-key lookup instead of creating a second payment', async () => {
+  const { adminQuery } = arrangeReadyPaymentPath();adminQuery.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'unavailable' } });
+  expect((await POST(paymentRequest(cart))).status).toBe(503);expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+ it('blocks a committed CASH cart from opening a fresh QR after response loss', async () => {
+  const { admin, adminQuery } = arrangeReadyPaymentPath();
+  adminQuery.maybeSingle.mockResolvedValueOnce({data:null,error:null}).mockResolvedValueOnce({data:{id:'committed-cash'},error:null});
+  const response=await POST(paymentRequest(cart));expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({mode:'POS_CART_ALREADY_PAID'});
+  expect(admin.from).toHaveBeenCalledWith('pos_transactions');expect(adminQuery.eq).toHaveBeenCalledWith('offline_id',`cash-cart:${SHIFT_ID}:${cart}`);
+  expect(mocks.inventoryRpc).not.toHaveBeenCalled();expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+ it('keeps a released unresolved original held and does not instruct same-customer recharging', async () => {
+  const { adminQuery }=arrangeReadyPaymentPath();adminQuery.maybeSingle.mockResolvedValueOnce({data:original({status:'QUARANTINED'}),error:null});
+  const response=await POST(paymentRequest(cart));expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({mode:'FIUU_ATTEMPT_CASHIER_RELEASED',error:expect.stringContaining('jangan caj semula pelanggan yang sama')});expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+ it('enforces the fresh VT protocol gate only when no original or active payment exists', async () => {
+  mocks.getPosQrPaymentMode.mockReturnValue('fiuu_vt');mocks.isFiuuVtEnabledForBranch.mockReturnValue(true);mocks.isFiuuVtNewSaleEnabledForBranch.mockReturnValue(true);
+  mocks.getFiuuVtFreshSaleReadinessError.mockReturnValue('update required');const {adminQuery}=arrangeReadyPaymentPath();
+  const response=await POST(paymentRequest(cart));expect(response.status).toBe(409);expect(await response.json()).toMatchObject({mode:'FIUU_VT_SALE_UPDATE_REQUIRED'});
+  expect(mocks.getFiuuVtFreshSaleReadinessError).toHaveBeenCalledOnce();expect(adminQuery.insert).not.toHaveBeenCalled();
+ });
+});
+
 describe('Fiuu OPA payment rollout gate', () => {
  it('fails closed when the organization and branch tuple is not configured', async () => {
+  const { adminQuery } = arrangeReadyPaymentPath();
   const response = await POST(paymentRequest());
 
   expect(response.status).toBe(409);
@@ -438,10 +517,12 @@ describe('Fiuu OPA payment rollout gate', () => {
   });
   expect(mocks.isFiuuOpaEnabledForBranch).toHaveBeenCalledWith(SCOPE);
   expect(mocks.inventoryRpc).not.toHaveBeenCalled();
-  expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  expect(adminQuery.insert).not.toHaveBeenCalled();
+  expect(adminQuery.update).not.toHaveBeenCalled();
  });
 
  it('fails closed before stock or payment writes when rollout mapping is partial', async () => {
+  const { adminQuery } = arrangeReadyPaymentPath();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   mocks.isFiuuOpaEnabledForBranch.mockImplementation(() => {
    throw new Error('Konfigurasi Fiuu OPA BR001 tidak lengkap');
@@ -455,7 +536,8 @@ describe('Fiuu OPA payment rollout gate', () => {
   });
   expect(mocks.isFiuuOpaEnabledForBranch).toHaveBeenCalledWith(SCOPE);
   expect(mocks.inventoryRpc).not.toHaveBeenCalled();
-  expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  expect(adminQuery.insert).not.toHaveBeenCalled();
+  expect(adminQuery.update).not.toHaveBeenCalled();
  });
 
  it('fails closed before insert or provider pre-create when the full rollout is not ACTIVE', async () => {

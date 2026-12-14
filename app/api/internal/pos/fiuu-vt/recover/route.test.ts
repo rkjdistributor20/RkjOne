@@ -141,6 +141,7 @@ function arrangeService(input: {
   update: vi.fn().mockReturnValue(rotationQuery),
  };
  const rpc = vi.fn((name: string) => {
+  if (name === 'inspect_pos_fiuu_vt_stalled_pending') return Promise.resolve({data:{examined:0,attention:0,deferred:0,truncatedBranches:0},error:null});
   if (name === 'reconcile_pos_fiuu_vt_review_status') {
    return Promise.resolve({ data: { verified: 0 }, error: null });
   }

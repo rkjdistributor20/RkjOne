@@ -11449,6 +11449,10 @@ export type Database = {
         Args: { p_branch_codes: string[]; p_run_status: number; p_metrics: Json }
         Returns: boolean
       }
+      inspect_pos_fiuu_vt_stalled_pending: {
+        Args: { p_branch_codes: string[] }
+        Returns: Json
+      }
       check_pos_fiuu_vt_recovery_monitor: {
         Args: never
         Returns: boolean
@@ -11583,6 +11587,14 @@ export type Database = {
         Returns: Json
       }
       process_registered_pos_cash_sale: {
+        Args: { p_actor_id: string; p_device_id: string; p_enrollment_generation: number; p_shift_id: string; p_branch_id: string; p_sale: Json }
+        Returns: Json
+      }
+      replay_registered_pos_cash_checkout: {
+        Args: { p_actor_id: string; p_device_id: string; p_enrollment_generation: number; p_shift_id: string; p_branch_id: string; p_sale: Json }
+        Returns: Json
+      }
+      process_registered_pos_cash_checkout: {
         Args: { p_actor_id: string; p_device_id: string; p_enrollment_generation: number; p_shift_id: string; p_branch_id: string; p_sale: Json }
         Returns: Json
       }

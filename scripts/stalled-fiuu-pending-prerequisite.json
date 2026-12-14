@@ -1,0 +1,8 @@
+{
+  "routine": "record_pos_fiuu_vt_recovery_observation(text[],integer,jsonb)",
+  "md5": "82888fa94f70c4b4bcf885fb25d645e7",
+  "owner": "postgres",
+  "config": ["search_path=public, pg_temp"],
+  "acl": "{postgres=X/postgres,service_role=X/postgres}",
+  "securityDefiner": true
+}

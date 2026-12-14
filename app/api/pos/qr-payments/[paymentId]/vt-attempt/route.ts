@@ -19,6 +19,8 @@ import {
  normalizeFiuuVtBranchCode,
 } from '@/lib/pos/fiuu-vt-server';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
+import { getFiuuVtFreshSaleReadinessError } from '@/lib/pos/fiuu-vt-sale-readiness';
+import type { PosDeviceManagementStatus } from '@/lib/pos/types';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
@@ -272,12 +274,14 @@ export async function POST(
 
  let detachedStatus = false;
  let deviceBranchCode: string | null = null;
+ let deviceManagement: PosDeviceManagementStatus | null | undefined;
  let officialDevice: { id: string; enrollmentGeneration: number } | null = null;
 
  try {
   await assertCanAccessPosBranch(service, profile, payment.branch_id);
   const device = await assertOfficialPosDevice(profile, payment.branch_id);
   officialDevice = device;
+  deviceManagement = device.management;
   if (opType === 'STATUS' && (
    (payment.status === 'PENDING' && !payment.fiuu_vt_review_required)
    || (payment.status === 'QUARANTINED' && payment.fiuu_vt_review_required)
@@ -356,6 +360,12 @@ export async function POST(
  // An older unlaunched intent must not bypass the new-sale gate. Existing
  // STATUS/VOID operations and PATCH acknowledgements stay on their old paths.
  if (opType === 'SALE') {
+  const readinessError = getFiuuVtFreshSaleReadinessError(
+   (body as Record<string, unknown>).fiuu_vt_sale_protocol, deviceManagement,
+  );
+  if (readinessError) {
+   return NextResponse.json({ error: readinessError, mode: 'FIUU_VT_REFRESH_REQUIRED' }, { status: 409 });
+  }
   try {
    if (!deviceBranchCode || !isFiuuVtNewSaleEnabledForBranch(deviceBranchCode)) {
     return NextResponse.json({

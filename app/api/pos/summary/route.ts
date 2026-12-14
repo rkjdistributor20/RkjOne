@@ -35,15 +35,19 @@ async function readMytSales(
  const pageSize = 500;
  for (let offset = 0; ; offset += pageSize) {
   const { data, error } = await client.from('pos_operational_transactions')
-   .select('status,total,cash_amount,qr_amount')
+   .select('status,total,cash_amount,change_amount,qr_amount,payment_method')
    .eq('organization_id', organizationId).eq('branch_id', branchId)
    .gte('created_at', startIso).lt('created_at', endIso)
    .order('created_at').order('id').range(offset, offset + pageSize - 1);
   if (error) return { totals: null, error };
   for (const sale of data ?? []) {
    if (sale.status === 'COMPLETED') {
-    totals.saleCents += Math.round(Number(sale.total) * 100);
-    totals.cashCents += Math.round(Number(sale.cash_amount) * 100);
+    const totalCents = Math.round(Number(sale.total) * 100);
+    totals.saleCents += totalCents;
+    if (sale.payment_method === 'CASH' || sale.payment_method === 'MIXED') {
+     totals.cashCents += Math.max(0, Math.min(totalCents,
+      Math.round(Number(sale.cash_amount) * 100) - Math.round(Number(sale.change_amount ?? 0) * 100)));
+    }
     totals.qrCents += Math.round(Number(sale.qr_amount) * 100);
     totals.transactions++;
    } else if (sale.status === 'VOIDED') totals.voids++;

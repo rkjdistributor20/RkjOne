@@ -25,6 +25,7 @@ type RecoveryBody = {
  results?: Record<string, number>;
  receivedAttemptResults?: Record<string, number>;
  releasedResults?: Record<string, number>;
+ stalledPending?: { examined: number; attention: number; deferred: number; truncatedBranches: number };
  automaticReview?: { verified: number } | { error: 'unavailable' };
 };
 
@@ -361,6 +362,20 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
   }
  }
 
+ let stalledPending: RecoveryBody['stalledPending'];
+ try {
+  const { data, error } = await service.rpc('inspect_pos_fiuu_vt_stalled_pending', { p_branch_codes: validBranches });
+  const row = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+  const keys = ['examined', 'attention', 'deferred', 'truncatedBranches'] as const;
+  if (error || !row || keys.some((key) => !Number.isInteger(row[key]) || Number(row[key]) < 0)
+   || Number(row.examined) > 36 * 100 || Number(row.truncatedBranches) > 36
+   || Number(row.attention) + Number(row.deferred) !== Number(row.examined)) throw new Error('Invalid bounded observation');
+  stalledPending = { examined: Number(row.examined), attention: Number(row.attention), deferred: Number(row.deferred), truncatedBranches: Number(row.truncatedBranches) };
+ } catch {
+  // Finish normal callback/released recovery first. Monitoring failure must
+  // not pretend the pass was complete or trigger a provider operation.
+  console.error('[pos-fiuu-vt] stalled_pending_observation_unavailable');
+ }
  const body: RecoveryBody = {
    ok: true,
    branch: validBranches.length === 1 ? validBranches[0] : null,
@@ -374,6 +389,7 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
    results,
    receivedAttemptResults,
    releasedResults,
+   stalledPending,
  };
  if (!receivedAttemptRunHealthy) {
   return {
@@ -395,6 +411,7 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
    },
   };
  }
+ if (!stalledPending) return { status: 503, body: { ...body, ok: undefined, error: 'Fiuu VT aged pending observation unavailable' } };
  try {
   const { data, error } = await service.rpc('reconcile_pos_fiuu_vt_review_status', {
    p_branch_ids: branchIds,

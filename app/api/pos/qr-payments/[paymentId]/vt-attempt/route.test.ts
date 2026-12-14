@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
  assertActivePosShiftMember: vi.fn(),
@@ -27,7 +27,8 @@ vi.mock('@/lib/pos/device-auth', () => ({
 vi.mock('@/lib/pos/fiuu-vt', async () => ({
  ...await import('../../../../../../lib/pos/fiuu-vt'),
 }));
-vi.mock('@/lib/pos/fiuu-vt-server', () => ({
+vi.mock('@/lib/pos/fiuu-vt-server', async (importOriginal) => ({
+ ...await importOriginal<typeof import('@/lib/pos/fiuu-vt-server')>(),
  isFiuuVtNewSaleEnabledForBranch: mocks.isFiuuVtNewSaleEnabledForBranch,
  normalizeFiuuVtBranchCode: vi.fn((value: unknown) => (
   typeof value === 'string' ? value.trim().toUpperCase() : null
@@ -167,6 +168,7 @@ function request(opType: 'SALE' | 'STATUS' | 'VOID', originalOrderCheck = false,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
    op_type: opType, original_order_check: originalOrderCheck, park_unlaunched_original: parkUnlaunched,
+   ...(opType === 'SALE' ? { fiuu_vt_sale_protocol: 1 } : {}),
   }),
  });
 }
@@ -194,19 +196,37 @@ const oldUnlaunched: Row = {
 };
 
 describe('Fiuu VT launch retry leases', () => {
+ afterEach(() => vi.unstubAllEnvs());
  beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('FIUU_VT_RECOVERY_ENABLED', 'true');
+  vi.stubEnv('CRON_SECRET', 'a'.repeat(32));
   mocks.getCurrentProfile.mockResolvedValue(PROFILE);
   mocks.assertOfficialPosDevice.mockResolvedValue({
    id: 'device-1',
    deviceCode: 'POS-BR001-TEST',
    branchCode: 'BR001',
    enrollmentGeneration: 1,
+   management: { nativeApp: true, packageName: 'com.rkjone.staff', versionCode: 25,
+    reportedAt: new Date().toISOString() },
   });
   mocks.assertCanAccessPosBranch.mockResolvedValue(undefined);
   mocks.assertActivePosShiftMember.mockResolvedValue(undefined);
   mocks.getOpenPosBranchShiftId.mockResolvedValue('shift-1');
   mocks.isFiuuVtNewSaleEnabledForBranch.mockReturnValue(true);
+ });
+
+ it.each([undefined, 0, '1'])('rejects stale cached SALE protocol %s before claiming a bank launch', async (protocol) => {
+  const { admin, rpc } = makeAdmin(async () => launchDecision('SALE'), payment({
+   provider_transaction_id: null, provider_sale_reported_at: null,
+  }));
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await POST(new Request('http://localhost/vt-attempt', {
+   method: 'POST', body: JSON.stringify({ op_type: 'SALE', fiuu_vt_sale_protocol: protocol }),
+  }), { params: Promise.resolve({ paymentId: PAYMENT_ID }) });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ mode: 'FIUU_VT_REFRESH_REQUIRED' });
+  expect(rpc).not.toHaveBeenCalled();
  });
 
  it('cannot launch an older unstarted SALE on a branch limited to recovery', async () => {
@@ -223,6 +243,25 @@ describe('Fiuu VT launch retry leases', () => {
   await expect(response.json()).resolves.toMatchObject({ mode: 'FIUU_VT_BRANCH_NOT_ENABLED' });
   expect(mocks.isFiuuVtNewSaleEnabledForBranch).toHaveBeenCalledWith('BR001');
   expect(rpc).not.toHaveBeenCalled();
+ });
+
+ it.each([undefined, { nativeApp: true, packageName: 'com.rkjone.staff', versionCode: 24, reportedAt: new Date().toISOString() },
+  { nativeApp: true, packageName: 'com.rkjone.staff', versionCode: 25, reportedAt: '2020-01-01T00:00:00Z' },
+ ])('rejects unready SALE telemetry before allocating a launch lease %#', async (management) => {
+  const { admin, rpc } = makeAdmin(async () => launchDecision('SALE'), payment({ provider_transaction_id: null, provider_sale_reported_at: null }));
+  mocks.createAdminClient.mockReturnValue(admin);
+  mocks.assertOfficialPosDevice.mockResolvedValue({ id: 'device-1', deviceCode: 'POS-BR001-TEST', branchCode: 'BR001', enrollmentGeneration: 1, management });
+  expect((await invoke('SALE')).status).toBe(409);
+  expect(rpc).not.toHaveBeenCalled();
+ });
+
+ it.each(['STATUS', 'VOID'] as const)('preserves %s recovery when new SALE runtime and telemetry are unavailable', async (opType) => {
+  const { admin, rpc } = makeAdmin(async () => launchDecision(opType));
+  mocks.createAdminClient.mockReturnValue(admin);
+  mocks.assertOfficialPosDevice.mockResolvedValue({ id: 'device-1', deviceCode: 'POS-BR001-TEST', branchCode: 'BR001', enrollmentGeneration: 1 });
+  vi.stubEnv('FIUU_VT_RECOVERY_ENABLED', 'false');
+  expect((await invoke(opType)).status).toBe(200);
+  expect(rpc).toHaveBeenCalledOnce();
  });
 
  it.each(['STATUS', 'VOID'] as const)('keeps %s available on a branch limited to recovery', async (opType) => {

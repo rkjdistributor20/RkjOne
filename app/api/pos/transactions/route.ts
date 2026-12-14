@@ -14,6 +14,7 @@ import {
 } from '@/lib/pos/access';
 import type { CreateSalePayload, SaleResult } from '@/lib/pos/types';
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
+import { checkoutRequestIdentity, getCashCheckoutReplayKey, POS_CHECKOUT_PROTOCOL_VERSION } from '@/lib/pos/checkout-replay';
 
 export async function GET(request: Request) {
  const profile = await getCurrentProfile();
@@ -67,23 +68,47 @@ export async function POST(request: Request) {
  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
  }
 
- const body = (await request.json()) as CreateSalePayload;
+ const body = (await request.json().catch(() => null)) as CreateSalePayload | null;
 
- if (!body.shiftId || !body.branchId || !body.items?.length) {
+ if (!body?.shiftId || !body.branchId || !body.items?.length) {
  return NextResponse.json({ error: 'Invalid sale payload' }, { status: 400 });
+ }
+ const cashCheckout = body.payment_method === 'CASH';
+ if (cashCheckout && (!checkoutRequestIdentity(body) || body.qr_amount !== 0 || body.offline_id
+  || !getCashCheckoutReplayKey(body.shiftId, body.cart_session_id))) {
+  return NextResponse.json({ error: 'Identiti troli tunai tidak sah. Muat semula POS sebelum meneruskan.' }, { status: 400 });
  }
 
  const supabase = await createClient();
  let saleDevice: Awaited<ReturnType<typeof assertOfficialPosDevice>>;
  try {
  await assertCanAccessPosBranch(supabase, profile, body.branchId);
- await assertAreaManagerScheduledForPos(supabase, profile, body.branchId);
  saleDevice = await assertOfficialPosDevice(profile, body.branchId);
- await assertActivePosShiftMember(supabase, profile, body.shiftId, body.branchId);
  } catch (err) {
  return NextResponse.json(
  { error: err instanceof Error ? err.message : 'Akses cawangan ditolak' },
  { status: posAccessErrorStatus(err) });
+ }
+
+ // An already committed checkout is not a new sale. Current shift membership,
+ // SOP, stock and prices must not hide its durable receipt after response loss.
+ if (cashCheckout) {
+  const { data: replay, error } = await callRpc(createAdminClient(), 'replay_registered_pos_cash_checkout', {
+   p_actor_id: profile.id, p_device_id: saleDevice.id,
+   p_enrollment_generation: saleDevice.enrollmentGeneration,
+   p_shift_id: body.shiftId, p_branch_id: body.branchId, p_sale: { ...body },
+  });
+  if (error) return NextResponse.json({ error: error.message }, { status: error.code === '22023' || error.code === '42501' ? 409 : 503 });
+  if (replay) return NextResponse.json({ result: replay as SaleResult, manual_payment_review: null, manual_payment_review_error: null });
+  if (Reflect.get(body, 'checkout_protocol') !== POS_CHECKOUT_PROTOCOL_VERSION) {
+   return NextResponse.json({ error: 'Muat semula POS sebelum transaksi tunai baharu. Semak resit asal sebelum mencuba lagi.', mode: 'POS_CHECKOUT_UPDATE_REQUIRED' }, { status: 409 });
+  }
+ }
+ try {
+  await assertAreaManagerScheduledForPos(supabase, profile, body.branchId);
+  await assertActivePosShiftMember(supabase, profile, body.shiftId, body.branchId);
+ } catch (err) {
+  return NextResponse.json({ error: err instanceof Error ? err.message : 'Akses syif ditolak' }, { status: posAccessErrorStatus(err) });
  }
 
  const { data: sopStatus, error: sopError } = await inventoryRpc(supabase, 'pos_sop_status', {
@@ -139,7 +164,7 @@ export async function POST(request: Request) {
   return NextResponse.json(data);
  }
 
- const { data, error } = await callRpc(createAdminClient(), 'process_registered_pos_cash_sale', {
+ const { data, error } = await callRpc(createAdminClient(), 'process_registered_pos_cash_checkout', {
  p_actor_id: profile.id,
  p_device_id: saleDevice.id,
  p_enrollment_generation: saleDevice.enrollmentGeneration,

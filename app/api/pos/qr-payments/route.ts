@@ -49,13 +49,14 @@ import {
  isFiuuVtNewSaleEnabledForBranch,
 } from '@/lib/pos/fiuu-vt-server';
 import {
- isSamePosPaymentIntent,
  isValidPosPaymentIdempotencyKey,
  type PosPaymentIntentIdentity,
 } from '@/lib/pos/payment-idempotency';
 import type { CreateSalePayload } from '@/lib/pos/types';
 import type { Json } from '@/types/database';
 import { posPaymentFingerprintFromSalePayload } from '@/lib/pos/payment-fingerprint';
+import { getCashCheckoutReplayKey, sameCheckoutRequest } from '@/lib/pos/checkout-replay';
+import { getFiuuVtFreshSaleReadinessError } from '@/lib/pos/fiuu-vt-sale-readiness';
 
 type ExistingPayment = {
  id: string;
@@ -164,13 +165,17 @@ function existingPaymentResponse(
  conflictMode: 'IDEMPOTENCY_KEY_REUSED' | 'FIUU_ACTIVE_ATTEMPT_EXISTS' = 'IDEMPOTENCY_KEY_REUSED',
  device?: RecoveryDevice,
 ) {
- const matches = payment.provider === transport.provider && isSamePosPaymentIntent({
-  branchId: payment.branch_id,
-  shiftId: payment.shift_id,
-  createdBy: payment.created_by ?? '',
-  amountRm: Number(payment.amount_rm),
-  salePayload: payment.sale_payload,
- }, expected);
+ const original = payment.sale_payload && typeof payment.sale_payload === 'object' && !Array.isArray(payment.sale_payload)
+  ? payment.sale_payload : null;
+ const next = expected.salePayload && typeof expected.salePayload === 'object' && !Array.isArray(expected.salePayload)
+  ? expected.salePayload : null;
+ const matches = payment.provider === transport.provider && payment.branch_id === expected.branchId
+  && payment.shift_id === expected.shiftId && payment.created_by === expected.createdBy
+  && Math.round(Number(payment.amount_rm) * 100) === Math.round(expected.amountRm * 100)
+  && sameCheckoutRequest(original, next)
+  && original?.fiuu_device_id === next?.fiuu_device_id
+  && original?.fiuu_device_code === next?.fiuu_device_code
+  && original?.fiuu_enrollment_generation === next?.fiuu_enrollment_generation;
  if (!matches) {
   const next = expected.salePayload;
   const recovery = conflictMode === 'FIUU_ACTIVE_ATTEMPT_EXISTS'
@@ -186,16 +191,6 @@ function existingPaymentResponse(
     ...(recovery ? { blocking_vt_payment: recovery } : {}),
    },
    { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
- }
-
- if (payment.provider === 'fiuu_vt' && payment.fiuu_vt_cashier_released_at) {
-  return NextResponse.json(
-   {
-    error: 'Percubaan QR asal telah diasingkan selepas permintaan batal. Jana pesanan baharu dengan troli baharu.',
-    mode: 'FIUU_ATTEMPT_CASHIER_RELEASED',
-   },
-   { status: 409 },
-  );
  }
 
  if (payment.status === 'PAID') {
@@ -214,6 +209,13 @@ function existingPaymentResponse(
     reused: true,
    },
   });
+ }
+
+ if (payment.provider === 'fiuu_vt' && payment.fiuu_vt_cashier_released_at) {
+  return NextResponse.json({
+   error: 'Semak pesanan QR asal; jangan caj semula pelanggan yang sama. Troli baharu hanya untuk pelanggan seterusnya.',
+   mode: 'FIUU_ATTEMPT_CASHIER_RELEASED',
+  }, { status: 409 });
  }
 
  if (payment.status === 'REPORTED') {
@@ -351,15 +353,6 @@ export async function POST(request: Request) {
  if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
  const paymentMode = getPosQrPaymentMode();
- if (paymentMode === 'manual') {
-  return NextResponse.json(
-   {
-    error: 'POS QR online belum diaktifkan. Gunakan bayaran QR manual di POS dan sahkan di dashboard Kewangan.',
-    mode: 'MANUAL_QR_ONLY',
-   },
-   { status: 409 });
- }
-
  const rawBody: unknown = await request.json().catch(() => null);
  if (!isSalePayload(rawBody)) {
   return NextResponse.json({ error: 'Payload jualan QR tidak sah' }, { status: 400 });
@@ -378,13 +371,62 @@ export async function POST(request: Request) {
  let device;
  try {
   await assertCanAccessPosBranch(supabase, profile, body.branchId);
-  await assertAreaManagerScheduledForPos(supabase, profile, body.branchId);
   device = await assertOfficialPosDevice(profile, body.branchId);
-  await assertActivePosShiftMember(supabase, profile, body.shiftId, body.branchId);
  } catch (error) {
   return NextResponse.json(
    { error: errorMessage(error) },
    { status: posAccessErrorStatus(error) });
+ }
+
+ const admin = createAdminClient();
+ const { data: originalPayment, error: originalLookupError } = await admin
+  .from('pos_online_payments').select(existingSelect)
+  .eq('organization_id', profile.organization_id).eq('idempotency_key', idempotencyKey).maybeSingle();
+ if (originalLookupError) return NextResponse.json({ error: 'Percubaan QR asal tidak dapat disemak.' }, { status: 503 });
+ if (originalPayment) {
+  const original = originalPayment.sale_payload;
+  if (!original || typeof original !== 'object' || Array.isArray(original)
+   || original.fiuu_device_id !== device.id || original.fiuu_device_code !== device.deviceCode
+   || original.fiuu_enrollment_generation !== device.enrollmentGeneration
+   || !['fiuu', 'fiuu_vt', 'fiuu_cloudecr'].includes(originalPayment.provider)) {
+   return NextResponse.json({ error: 'Kunci percubaan QR bukan milik tablet asal.', mode: 'IDEMPOTENCY_KEY_REUSED' }, { status: 409 });
+  }
+  let environment: FiuuPaymentTransport['environment'];
+  try {
+   environment = original.fiuu_environment === 'production' || original.fiuu_environment === 'sandbox'
+    ? original.fiuu_environment : getFiuuEnvironment();
+  } catch {
+   return NextResponse.json({ error: 'Konfigurasi asal belum dapat disahkan. Jangan jana bayaran semula.' }, { status: 503 });
+  }
+  const provider = originalPayment.provider as FiuuPaymentTransport['provider'];
+  return existingPaymentResponse(originalPayment, {
+   branchId: body.branchId, shiftId: body.shiftId, createdBy: profile.id, amountRm: body.qr_amount,
+   salePayload: { ...body, fiuu_device_id: device.id, fiuu_device_code: device.deviceCode,
+    fiuu_enrollment_generation: device.enrollmentGeneration } as Json,
+  }, { provider, environment, integration: provider === 'fiuu_vt' ? 'vt_app' : provider === 'fiuu_cloudecr' ? 'cloudecr' : 'opa' });
+ }
+ const cashCheckoutKey = getCashCheckoutReplayKey(body.shiftId, body.cart_session_id);
+ if (cashCheckoutKey) {
+  const { data: cashCheckout, error: cashLookupError } = await admin.from('pos_transactions')
+   .select('id').eq('organization_id', profile.organization_id).eq('branch_id', body.branchId)
+   .eq('shift_id', body.shiftId).eq('offline_id', cashCheckoutKey).limit(1).maybeSingle();
+  if (cashLookupError) return NextResponse.json({ error: 'Status troli tunai asal belum dapat disahkan. Jangan caj semula.' }, { status: 503 });
+  if (cashCheckout) return NextResponse.json({
+   error: 'Troli ini sudah direkod sebagai transaksi tunai. Semak resit asal di Sejarah; jangan caj QR sekali lagi.',
+   mode: 'POS_CART_ALREADY_PAID',
+  }, { status: 409 });
+ }
+ if (paymentMode === 'manual') {
+  return NextResponse.json({
+   error: 'POS QR online belum diaktifkan. Gunakan bayaran QR manual di POS dan sahkan di dashboard Kewangan.',
+   mode: 'MANUAL_QR_ONLY',
+  }, { status: 409 });
+ }
+ try {
+  await assertAreaManagerScheduledForPos(supabase, profile, body.branchId);
+  await assertActivePosShiftMember(supabase, profile, body.shiftId, body.branchId);
+ } catch (error) {
+  return NextResponse.json({ error: errorMessage(error) }, { status: posAccessErrorStatus(error) });
  }
 
  const branchCode = device.branchCode?.trim().toUpperCase() ?? '';
@@ -593,8 +635,8 @@ export async function POST(request: Request) {
   fiuu_device_id: device.id,
   fiuu_device_code: device.deviceCode,
   fiuu_enrollment_generation: device.enrollmentGeneration,
+  fiuu_environment: transport.environment,
   ...(config ? {
-   fiuu_environment: config.environment,
    fiuu_application_code: config.applicationCode,
    fiuu_store_id: config.storeId,
    fiuu_terminal_id: config.terminalId,
@@ -609,7 +651,6 @@ export async function POST(request: Request) {
   } : {}),
  } satisfies Json;
  const expiresAt = new Date(Date.now() + validitySeconds * 1000).toISOString();
- const admin = createAdminClient();
  const expectedIntent: PosPaymentIntentIdentity = {
   branchId: body.branchId,
   shiftId: body.shiftId,
@@ -634,19 +675,6 @@ export async function POST(request: Request) {
   .lte('expires_at', reconciliationCutoff);
  if (expireError) {
   return NextResponse.json({ error: 'Status percubaan QR terdahulu tidak dapat disahkan' }, { status: 400 });
- }
-
- const { data: existingPayment, error: existingError } = await admin
-  .from('pos_online_payments')
-  .select(existingSelect)
-  .eq('organization_id', profile.organization_id)
-  .eq('idempotency_key', idempotencyKey)
-  .maybeSingle();
- if (existingError) {
-  return NextResponse.json({ error: 'Percubaan QR tidak dapat disahkan' }, { status: 400 });
- }
- if (existingPayment) {
-  return existingPaymentResponse(existingPayment, expectedIntent, transport);
  }
 
  // A new idempotency key does not make a paid cart a new customer order.
@@ -750,6 +778,8 @@ export async function POST(request: Request) {
    console.error('[pos-fiuu-vt] invalid_new_sale_configuration', { reason: errorMessage(error) });
    return NextResponse.json({ error: 'Konfigurasi jualan Fiuu VT tidak sah. Hubungi HQ.' }, { status: 503 });
   }
+  const readinessError = getFiuuVtFreshSaleReadinessError(Reflect.get(body, 'fiuu_vt_sale_protocol'), device.management);
+  if (readinessError) return NextResponse.json({ error: readinessError, mode: 'FIUU_VT_SALE_UPDATE_REQUIRED' }, { status: 409 });
  }
 
  if (transport.integration === 'opa') {

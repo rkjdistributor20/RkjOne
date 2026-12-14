@@ -1,0 +1,125 @@
+{
+  "tables": [
+    {
+      "rls": true,
+      "owner": "postgres",
+      "table": "pos_online_payments",
+      "forced_rls": false
+    },
+    {
+      "rls": true,
+      "owner": "postgres",
+      "table": "pos_shifts",
+      "forced_rls": false
+    },
+    {
+      "rls": true,
+      "owner": "postgres",
+      "table": "pos_transactions",
+      "forced_rls": false
+    }
+  ],
+  "triggers": [
+    {
+      "table": "pos_online_payments",
+      "name": "guard_fiuu_vt_payment_active_device",
+      "enabled": "O",
+      "function": "guard_fiuu_vt_payment_active_device()",
+      "functionMd5": "7ebabc477da4a3cbeb02e0a2285b4a84",
+      "definitionMd5": "00fe788e2ea014b1ed5751b670e48087"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_fiuu_vt_reported_open_shift",
+      "enabled": "O",
+      "function": "guard_fiuu_vt_reported_open_shift()",
+      "functionMd5": "8a405060df0165d3acb163a813100e0d",
+      "definitionMd5": "43d50767330a8a72748ced05e39b476a"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_pending_payment_open_shift",
+      "enabled": "O",
+      "function": "guard_pending_payment_open_shift()",
+      "functionMd5": "9cfb932e73fbd92c96b8b05eb4f0705f",
+      "definitionMd5": "cd9c42af557382be186c238e474e8360"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_pos_fiuu_cloudecr_br001_payment_mapping",
+      "enabled": "O",
+      "function": "guard_pos_fiuu_cloudecr_br001_payment_mapping()",
+      "functionMd5": "f0dbffc826c8549c0d9f2b2bf2c2058c",
+      "definitionMd5": "3195d17f3fe2e606e335727340515997"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_pos_fiuu_cloudecr_review_fulfillment",
+      "enabled": "O",
+      "function": "guard_pos_fiuu_cloudecr_review_fulfillment()",
+      "functionMd5": "5cbf87fd40aaf0fc5a49280288b77b8b",
+      "definitionMd5": "86bcba4c3a8f3ba18de40ff43008dc64"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_pos_fiuu_opa_payment_identity",
+      "enabled": "O",
+      "function": "guard_pos_fiuu_opa_payment_identity()",
+      "functionMd5": "02ff5e88c096670a6cfec8f96aa78456",
+      "definitionMd5": "d4d3e7690040a80aff4608989a17af2d"
+    },
+    {
+      "table": "pos_online_payments",
+      "name": "guard_pos_fiuu_vt_branch_payment",
+      "enabled": "O",
+      "function": "guard_pos_fiuu_vt_branch_payment()",
+      "functionMd5": "d0303239e7cd2a86485d972f7cf7a03b",
+      "definitionMd5": "937d3c3a26fe20153521d99fccc3a5e7"
+    },
+    {
+      "table": "pos_shifts",
+      "name": "guard_pos_shift_close_pending_payments",
+      "enabled": "O",
+      "function": "guard_pos_shift_close_pending_payments()",
+      "functionMd5": "6a7d568c78b6b5725a2f650f2a4d6261",
+      "definitionMd5": "98444780e75aaebfdfd1ac8f0047af76"
+    },
+    {
+      "table": "pos_shifts",
+      "name": "set_updated_at",
+      "enabled": "O",
+      "function": "trigger_set_updated_at()",
+      "functionMd5": "bef09e5ea12f65cb898d185b958c801b",
+      "definitionMd5": "00bc63369725a90eeb65685d8fcc190d"
+    },
+    {
+      "table": "pos_transactions",
+      "name": "guard_offline_pos_transaction_insert",
+      "enabled": "O",
+      "function": "guard_offline_pos_transaction_insert()",
+      "functionMd5": "73dca913631ef58d27832803bef2fbed",
+      "definitionMd5": "914c4c4236b2b8ec4c071dcbf9f65930"
+    },
+    {
+      "table": "pos_transactions",
+      "name": "guard_pos_mixed_payment_exact",
+      "enabled": "O",
+      "function": "guard_pos_mixed_payment_exact()",
+      "functionMd5": "d7fd139e695604bb6291a0a582ce4c0c",
+      "definitionMd5": "7c0ddba1c0a8acf9205fb93a7e03394a"
+    },
+    {
+      "table": "pos_transactions",
+      "name": "set_updated_at",
+      "enabled": "O",
+      "function": "trigger_set_updated_at()",
+      "functionMd5": "bef09e5ea12f65cb898d185b958c801b",
+      "definitionMd5": "b0248a333bbbe35f89abfe40cd8e40ac"
+    }
+  ],
+  "paymentMethodType": [
+    "CASH",
+    "QR",
+    "MIXED"
+  ]
+}

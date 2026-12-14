@@ -4,6 +4,15 @@ Last updated: 2026-12-14
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- In Progress — Owner prioritised prevention in live POS and explicitly allowed
+  the historical 153 to remain pending evidence. Implementing authenticated CASH
+  checkout replay, QR original-order replay before mutable checks, current SALE
+  client/device compatibility gates, durable pre-POST QR identity, delayed-response
+  cart protection, serialized same-cart tender creation, visibility and HQ alerts
+  for aged unreleased PENDING, MYT reversals and retained-cash daily summaries.
+  No fabricated stock or forced financial statuses. Validate fault paths in local
+  PostgreSQL/API tests, independently review, then deploy and verify Production.
+
 - Done — OMEGA hardening deployed: immutable VT pricing, aggregate/locked stock,
   ledger grants and backend recovery monitoring/HQ alerts. All 36 Fiuu portal
   accounts and 72 November/December reports were verified on 14 December.

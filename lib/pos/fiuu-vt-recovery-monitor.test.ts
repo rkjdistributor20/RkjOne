@@ -23,7 +23,8 @@ describe('independent recovery observations', () => {
   expect(db.rpc).toHaveBeenCalledWith('record_pos_fiuu_vt_recovery_observation', {
    p_branch_codes: ['BR001','BR002'], p_run_status: 200,
    p_metrics: { duration_ms: 0, examined: 100, received_examined: 0, released_examined: 0,
-    rotated: 0, quarantined: 0, skipped_branches: 1, review_unavailable: 1, configuration_invalid: 0 },
+    rotated: 0, quarantined: 0, skipped_branches: 1, review_unavailable: 1, configuration_invalid: 0,
+    stalled_examined: 0, stalled_attention: 0, stalled_deferred: 0, stalled_truncated_branches: 0 },
   });
  });
 
@@ -35,6 +36,10 @@ describe('independent recovery observations', () => {
    p_branch_codes: [], p_run_status: 503,
    p_metrics: expect.objectContaining({ configuration_invalid: 1, duration_ms: 1_000_000 }),
   }));
+ });
+ it('persists the bounded aged-pending counters without payment identifiers',async()=>{
+  const db=service();await recordFiuuVtRecoveryObservation({status:200,body:{stalledPending:{examined:3,attention:1,deferred:2,truncatedBranches:0}}},10,db);
+  expect(db.rpc).toHaveBeenCalledWith('record_pos_fiuu_vt_recovery_observation',expect.objectContaining({p_metrics:expect.objectContaining({stalled_examined:3,stalled_attention:1,stalled_deferred:2,stalled_truncated_branches:0})}));
  });
 
  it.each([[null,null],[true,{ message:'unavailable' }],[false,null]])('requires an explicit successful RPC result', async (data,error) => {

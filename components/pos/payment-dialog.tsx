@@ -4,6 +4,9 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
+import { checkoutCartSnapshot, checkoutReceipt, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
+import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
+import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
 import { Banknote, QrCode, Split, Delete, CheckCircle2, Clock3, LoaderCircle, RefreshCw } from 'lucide-react';
 import {
  abandonUnlaunchedFiuuVtAttempt,
@@ -683,6 +686,7 @@ export function PaymentDialog({
  const [cashTenderedOverride, setCashTenderedOverride] = useState<string | null>(null);
  const [qrAmountOverride, setQrAmountOverride] = useState<string | null>(null);
  const [loading, setLoading] = useState(false);
+ const paymentSubmissionInFlight = useRef(false);
  const [vtCleanupRunning, setVtCleanupRunning] = useState(false);
  const [qrPayment, setQrPayment] = useState<ActiveQrPayment | null>(null);
  const [qrStatus, setQrStatus] = useState<QrPaymentStatus>('PENDING');
@@ -1159,7 +1163,7 @@ export function PaymentDialog({
 		idempotencyKey: string | null,
 		prelaunchFailure: FiuuVtPrelaunchFailure | null = null,
 	) => {
-		if (!storageKey || !idempotencyKey || !isValidPosPaymentIdempotencyKey(idempotencyKey)) return;
+		if (!storageKey || !idempotencyKey || !isValidPosPaymentIdempotencyKey(idempotencyKey)) return false;
 		const serialized = JSON.stringify({
 			payment,
 			idempotencyKey,
@@ -1167,12 +1171,13 @@ export function PaymentDialog({
 		});
 		try {
 			window.localStorage.setItem(storageKey, serialized);
+			if (window.localStorage.getItem(storageKey) !== serialized) throw new Error('QR recovery storage verification failed');
 			try {
 				window.sessionStorage.removeItem(storageKey);
 			} catch {
 				// The durable local copy is authoritative when session storage is denied.
 			}
-			return;
+			return true;
 		} catch {
 			// Fall through to sessionStorage so managed WebViews retain recovery identity.
 		}
@@ -1181,6 +1186,7 @@ export function PaymentDialog({
 		} catch {
 			// In-memory recovery remains usable when all WebView storage is unavailable.
 		}
+		return false;
 	}, [storageKey]);
 
  const retireCurrentFiuuVtCart = useCallback((message: string, paymentId: string) => {
@@ -4182,6 +4188,16 @@ export function PaymentDialog({
  }
 
  async function handlePay() {
+  if (paymentSubmissionInFlight.current) return;
+  paymentSubmissionInFlight.current = true;
+  try {
+   await performPayment();
+  } finally {
+   paymentSubmissionInFlight.current = false;
+  }
+ }
+
+ async function performPayment() {
   if (currentQrBlocker || findingOriginalQr) return;
   setOriginalQrLookupNotice(null);
   const currentShift = shift;
@@ -4238,10 +4254,27 @@ export function PaymentDialog({
  return;
  }
 
+ const submittedCartSnapshot = checkoutCartSnapshot({
+  branchId, shift: currentShift, cartSessionId, cart,
+ });
  setLoading(true);
  const items = payload.items;
+ const usesQr = method === 'QR' || (method === 'MIXED' && payload.qr_amount > 0);
+ const usesAutomaticQr = qrConfig?.mode === 'FIUU_DYNAMIC'
+  || qrConfig?.mode === 'FIUU_CLOUDECR'
+  || (qrConfig?.mode === 'FIUU_VT_APP' && !vtManualFallback);
 
  try {
+ if (!isOnline || !usesQr || !usesAutomaticQr) {
+  if (hasUnresolvedQrCreateAttempt(window.localStorage, payload)
+   || storedQrSlotsBlockCheckoutCart([window.localStorage, window.sessionStorage], storageKey, payload)) {
+   throw new Error('Troli ini mempunyai cubaan QR asal. Sambung internet dan semak pesanan itu sebelum merekod bayaran lain.');
+  }
+ }
+ if ((!isOnline || payload.payment_method !== 'CASH')
+  && hasUnresolvedOnlineCashAttempt(window.localStorage, payload)) {
+  throw new Error('Cubaan tunai dalam talian bagi troli ini belum disahkan. Sambung internet dan pilih tunai untuk mendapatkan resit asal; jangan tukar kaedah bayaran atau rekod jualan kedua.');
+ }
  if (!isOnline) {
   const boundDevice = deviceContext?.device;
   if (method !== 'CASH') {
@@ -4294,10 +4327,6 @@ export function PaymentDialog({
  return;
  }
 
- const usesQr = method === 'QR' || (method === 'MIXED' && payload.qr_amount > 0);
-  const usesAutomaticQr = qrConfig?.mode === 'FIUU_DYNAMIC'
-   || qrConfig?.mode === 'FIUU_CLOUDECR'
-   || (qrConfig?.mode === 'FIUU_VT_APP' && !vtManualFallback);
   if (usesQr && usesAutomaticQr) {
   try {
    // The checkout request uses cart_session_id, not cartSessionId. Use the
@@ -4385,7 +4414,7 @@ export function PaymentDialog({
       throw new Error('Antrean callback Fiuu VT masih disahkan. Tunggu sebentar; SALE baharu tidak dihantar.');
      }
     }
-   const idempotencyKey = qrAttemptKeyRef.current ?? createPosPaymentIdempotencyKey();
+   const idempotencyKey = getOrCreateQrCreateAttempt(window.localStorage, payload, qrAttemptKeyRef.current);
    qrAttemptKeyRef.current = idempotencyKey;
    const { payment, reused_reason: reusedReason } = await createPosQrPayment(payload, idempotencyKey);
    if (payment.status === 'PAID' && payment.integration !== 'vt_app') {
@@ -4393,25 +4422,16 @@ export function PaymentDialog({
     if (!existing.result) throw new Error('Resit bayaran Fiuu belum tersedia. Cuba semula.');
     removeStoredQrPayment();
     toast.success('Bayaran DuitNow QR telah disahkan oleh Fiuu.');
-    const current = usePosStore.getState();
-    if (current.branchId === payload.branchId
-     && current.shift?.id === payload.shiftId
-     && current.cartSessionId === payload.cart_session_id
-     && checkoutFingerprint === posPaymentFingerprintFromSalePayload({
-      ...payload,
-      items: current.cart.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
-     })) {
+    if (checkoutCartSnapshot(usePosStore.getState()) === submittedCartSnapshot) {
+     forgetQrCreateAttempt(window.localStorage, payload, idempotencyKey);
      clearCart();
+     resetPaymentForm();
+     dialogOpenRef.current = false;
+     onOpenChange(false);
+    } else {
+     toast.info('Resit bayaran asal diterima. Troli semasa dikekalkan.');
     }
-    resetPaymentForm();
-    dialogOpenRef.current = false;
-    onOpenChange(false);
-    onSuccess({
-     ...existing.result,
-     payment_method: method,
-     cash_amount: payload.cash_amount,
-     qr_amount: payload.qr_amount,
-    });
+    onSuccess(checkoutReceipt(existing.result, payload));
     return;
    }
     if (!payment.expires_at
@@ -4434,6 +4454,7 @@ export function PaymentDialog({
      integration: payment.integration,
      providerOrderId: payment.provider_order_id,
     cartFingerprint: checkoutFingerprint,
+    ...(checkoutCartSnapshot(usePosStore.getState()) !== submittedCartSnapshot ? { recoveryOnly: true as const } : {}),
    };
    if (activePayment.integration === 'vt_app') {
     beginFiuuVtCallbackDrain(activePayment.id);
@@ -4448,7 +4469,15 @@ export function PaymentDialog({
    setQrSecondsRemaining(1);
    setQrPollError(null);
    setQrImageError(false);
-   storeActiveQrPayment(activePayment, idempotencyKey);
+   if (storeActiveQrPayment(activePayment, idempotencyKey)) {
+    forgetQrCreateAttempt(window.localStorage, payload, idempotencyKey);
+   }
+   if (activePayment.recoveryOnly) {
+    setVtSaleOpened(false);
+    setQrPollError('Troli telah berubah semasa cubaan asal disediakan. Semak pesanan asal; SALE baharu tidak dilancarkan daripada respons lama.');
+    toast.info('Cubaan asal disimpan untuk pemulihan. Troli semasa dikekalkan.');
+    return;
+   }
    if (activePayment.integration === 'vt_app'
     && payment.reused
     && reusedReason === 'FIUU_ACTIVE_ATTEMPT_EXISTS') {
@@ -4511,11 +4540,13 @@ export function PaymentDialog({
   }
  }
 
+ if (payload.payment_method === 'CASH') rememberOnlineCashAttempt(window.localStorage, payload);
  const { result, manual_payment_review_error: manualReviewError } = await createSale({
   ...payload,
   ...(requiresManualQrVerification && manualFiuuReference
    ? { manual_fiuu_transaction_id: manualFiuuReference } : {}),
  });
+ if (payload.payment_method === 'CASH') forgetResolvedOnlineCashAttempt(window.localStorage, payload);
  if (usesQr && manualReviewError) {
   toast.warning(
    `Jualan ${result.receipt_number} direkod, tetapi senarai semakan Kewangan gagal dikemas kini. Hubungi HQ dan jangan rekod jualan semula.`,
@@ -4523,14 +4554,13 @@ export function PaymentDialog({
   );
  } else if (usesQr) toast.success('Bayaran DuitNow QR cawangan telah direkod untuk semakan Kewangan.');
  else toast.success('Bayaran berjaya - stok ditolak');
- clearCart();
- handleDialogOpenChange(false);
- onSuccess({
-  ...result,
-  payment_method: method,
-  cash_amount: payload.cash_amount,
-  qr_amount: payload.qr_amount,
- });
+ if (checkoutCartSnapshot(usePosStore.getState()) === submittedCartSnapshot) {
+  clearCart();
+  handleDialogOpenChange(false);
+ } else {
+  toast.info('Resit jualan asal diterima. Troli semasa dikekalkan.');
+ }
+ onSuccess(checkoutReceipt(result, payload));
  } catch (err) {
  if (err instanceof PosQrPaymentError && err.mode === 'FIUU_ACTIVE_ATTEMPT_EXISTS') {
   setBlockingVtPayment(err.blockingVtPayment);

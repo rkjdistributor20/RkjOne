@@ -4,6 +4,45 @@ Last updated: 2026-12-14
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- Live recurrence prevention: lose the online CASH response and replay the same
+  checkout after stock/price/SOP changes and shift closure. Require one sale,
+  one stock deduction and the original receipt; conflicting actor/device,
+  enrollment, items, tender and contact must fail. A new customer cart remains
+  a separate checkout. Binding-insert failure must roll back sale and stock.
+- Execute delayed PaymentDialog handlers against a replaced customer, branch,
+  shift, quantity and price; preserve the current cart/dialog and recorded
+  receipt tender. Same-tick submissions must share the synchronous guard, and
+  a failed request must permit a subsequent retry.
+  Lose an online CASH response, reload and go offline: the same cart must not
+  receive a random offline ID, including after cashier/items/tender changes.
+  Fail marker persistence before submission, preserve other cart markers, and
+  do not report a committed receipt as failed if marker cleanup is unavailable.
+  Also reject CASH-to-QR/MIXED replacement on the same unresolved cart. Persist
+  QR creation identity before POST, lose the response, reload and require the
+  original key. Do not retire it after session-only handoff. Known active QR
+  must block same-cart offline CASH, while a different customer cart is allowed.
+  A delayed newly created intent after cart replacement is recovery-only and
+  cannot launch native SALE from the stale response.
+  Verify shared shift-first creation guards are first in the live trigger order,
+  preserve every pre-existing trigger, and reject unsupported snapshot isolation
+  for fresh creation while retaining exact replay. Exercise both committed
+  tender orders, manual/automatic QR, no-charge and distinct-cart exceptions.
+  Local causal-order/catalog tests do not substitute for a two-session lock-wait
+  test; record separately whether native PostgreSQL was available.
+- Reject old/missing fresh VT SALE protocol and unavailable/stale APK telemetry
+  before creating an intent or launch lease. Preserve exact original replay
+  and STATUS/VOID/PATCH/callback recovery. Refresh native telemetry on focus,
+  reconnect and every five minutes. Do not claim these are signed attestations.
+- Seed aged unreleased PENDING with absent callbacks: worker/HQ must expose it,
+  deduplicate alerts and preserve all financial/stock/attempt rows. Defer live
+  leases and recent exact successes, exercise all 36 branches and bounded
+  overflow, role/organization scope, unavailable-inspection 503 and no-charge
+  ambiguity. Never convert timeout into a terminal financial outcome.
+- Test VOID/refund and direct daily refresh with UTC callers across MYT
+  midnight: exact raw totals, one reversal, stock restoration, fault rollback
+  and restored caller timezone. Deploy only the three reviewed routine
+  configurations with strict source/owner/ACL baselines and no historical DML.
+
 - Sale timezone: run the snapshot/ordinary PostgreSQL tests with a UTC caller
   and a MYT 00:05 ledger row. Verify MYT totals, restored caller timezone and
   unchanged body/owner/security/ACL metadata. Require both exact function

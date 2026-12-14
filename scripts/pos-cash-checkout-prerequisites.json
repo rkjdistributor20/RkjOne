@@ -1,0 +1,8 @@
+{
+ "observedAt": "2026-12-14",
+ "functions": [
+  { "signature": "public.process_pos_sale(uuid,uuid,jsonb,public.payment_method,numeric,numeric,numeric,text,text,text)", "md5Lf": "5d65e9787cf2765a09529c95144dc7f0", "owner": "postgres", "config": ["search_path=public"], "acl": ["postgres=X/postgres","service_role=X/postgres"] },
+  { "signature": "public.process_registered_pos_cash_sale(uuid,uuid,integer,uuid,uuid,jsonb)", "md5Lf": "24bc90ca9080f52c0e12f7e75854c0c6", "owner": "postgres", "config": ["search_path=pg_catalog, public"], "acl": ["postgres=X/postgres","service_role=X/postgres"] },
+  { "signature": "public.validate_pos_server_actor_device(uuid,uuid,integer,uuid)", "md5Lf": "8053c204af2b65d7f61670137cb96175", "owner": "postgres", "config": ["search_path=pg_catalog, public"], "acl": ["postgres=X/postgres"] }
+ ]
+}

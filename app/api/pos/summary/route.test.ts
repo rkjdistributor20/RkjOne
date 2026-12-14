@@ -31,8 +31,8 @@ afterEach(() => vi.useRealTimers());
 describe('POS MYT daily summary', () => {
  it('uses one local day of scoped operational records, without reading the legacy cache', async () => {
   const sales = query([
-   { status: 'COMPLETED', total: '3.50', cash_amount: 0, qr_amount: '3.50' },
-   { status: 'COMPLETED', total: '2.50', cash_amount: '2.50', qr_amount: 0 },
+   { status: 'COMPLETED', payment_method: 'QR', total: '3.50', cash_amount: 0, change_amount: 0, qr_amount: '3.50' },
+   { status: 'COMPLETED', payment_method: 'CASH', total: '2.50', cash_amount: '2.50', change_amount: 0, qr_amount: 0 },
    { status: 'VOIDED', total: '2.50', cash_amount: 0, qr_amount: '2.50' },
   ]);
   const shifts = query([]);
@@ -52,6 +52,21 @@ describe('POS MYT daily summary', () => {
   expect(sales.lt).toHaveBeenCalledWith('created_at', '2026-11-30T16:00:00.000Z');
   expect(shifts.gte).toHaveBeenCalledWith('opened_at', '2026-11-29T16:00:00.000Z');
   expect(shifts.lt).toHaveBeenCalledWith('opened_at', '2026-11-30T16:00:00.000Z');
+ });
+
+ it('reports retained cash after change for CASH/MIXED and excludes reversed sales', async () => {
+  const sales = query([
+   { status: 'COMPLETED', payment_method: 'CASH', total: '10', cash_amount: '20', change_amount: '10', qr_amount: '0' },
+   { status: 'COMPLETED', payment_method: 'MIXED', total: '10', cash_amount: '15', change_amount: '10', qr_amount: '5' },
+   { status: 'COMPLETED', payment_method: 'QR', total: '7', cash_amount: '0', change_amount: '0', qr_amount: '7' },
+   { status: 'VOIDED', payment_method: 'CASH', total: '100', cash_amount: '200', change_amount: '100', qr_amount: '0' },
+   { status: 'REFUNDED', payment_method: 'CASH', total: '100', cash_amount: '200', change_amount: '100', qr_amount: '0' },
+  ]);
+  mocks.from.mockImplementation((table: string) => table === 'pos_operational_transactions' ? sales : query([]));
+  const response = await GET(request());
+  expect(await response.json()).toMatchObject({summary:{total_sales:27,total_cash:15,total_qr:12,transaction_count:3,void_count:1,refund_count:1}});
+  expect(sales.select).toHaveBeenCalledWith('status,total,cash_amount,change_amount,qr_amount,payment_method');
+  expect(mocks.from).not.toHaveBeenCalledWith('pos_transactions');
  });
 
  it('rejects a shifted or invalid date instead of querying a different day', async () => {

@@ -38,7 +38,7 @@ describe('POS API client', () => {
    expect.objectContaining({
     method: 'POST',
     credentials: 'same-origin',
-    body: JSON.stringify({ idempotency_key: 'idempotency-1' }),
+    body: JSON.stringify({ idempotency_key: 'idempotency-1', fiuu_vt_sale_protocol: 1 }),
    }),
   );
  });

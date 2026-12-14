@@ -764,7 +764,12 @@ export function FinanceDashboard() {
 
  {review.status === 'PENDING' ? (
  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
- {review.last_provider_evidence?.operation === 'SALE'
+ {review.operational_attention?.kind === 'AGED_PENDING' ? (
+ <p>
+ Transaksi lama masih PENDING tanpa keputusan akhir dalam RKJ One. Semak pesanan asal dan tablet; callback mungkin belum sampai atau pemulihan belum selesai.
+ Ini perhatian operasi, bukan bukti gagal atau tidak dicaj. Jangan minta pelanggan bayar semula berdasarkan timeout.
+ </p>
+ ) : review.last_provider_evidence?.operation === 'SALE'
   && review.last_provider_evidence.error_code
   && !review.provider_transaction_id ? (
  <p>

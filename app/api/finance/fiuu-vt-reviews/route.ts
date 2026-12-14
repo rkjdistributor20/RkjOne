@@ -12,6 +12,8 @@ const REVIEW_COLUMNS = `
  status,
  provider_order_id,
  created_at,
+ expires_at,
+ fiuu_vt_cashier_released_at,
  fiuu_vt_provider_error_code,
  fiuu_vt_provider_error_count,
  fiuu_vt_provider_error_at,
@@ -92,6 +94,9 @@ export async function GET(request: Request) {
  };
  const now = Date.now();
  const recentSaleError = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+ const expiredAt = new Date(now).toISOString();
+ const stalledAt = new Date(now - 20 * 60 * 1000).toISOString();
+ const stalledWithoutExpiryAt = new Date(now - 35 * 60 * 1000).toISOString();
 
  const [quarantine, awaitingProvider] = await Promise.all([
   scope()
@@ -106,10 +111,11 @@ export async function GET(request: Request) {
    .eq('status', 'PENDING')
    .eq('fiuu_vt_review_required', false)
    .or([
-    'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0)',
-    `and(provider_sale_reported_at.is.null,provider_result->>opType.eq.SALE,provider_result->>errorCode.not.is.null,created_at.gte.${recentSaleError})`,
+    `and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.${expiredAt})`,
+    `and(provider_sale_reported_at.is.null,provider_result->>opType.eq.SALE,provider_result->>errorCode.not.is.null,created_at.gte.${recentSaleError},expires_at.lte.${expiredAt})`,
+    `expires_at.lte.${stalledAt}`,
+    `and(expires_at.is.null,created_at.lte.${stalledWithoutExpiryAt})`,
    ].join(','))
-   .lte('expires_at', new Date(now).toISOString())
    .is('paid_at', null)
    .is('transaction_id', null)
    .is('fiuu_vt_cashier_released_at', null)
@@ -129,7 +135,9 @@ export async function GET(request: Request) {
  const overlaps = awaitingRows.filter((row) => quarantinedIds.has(row.id)).length;
  const rows = [...awaitingRows.filter((row) => !quarantinedIds.has(row.id)), ...quarantinedRows]
   .slice(0, limit);
- const reviews = rows.map((row) => ({
+ const reviews = rows.map((row) => {
+ const deadline = row.expires_at ? Date.parse(row.expires_at) + 20 * 60_000 : Date.parse(row.created_at) + 35 * 60_000;
+ return ({
  id: row.id,
  amount_rm: row.amount_rm,
  status: row.status,
@@ -142,6 +150,8 @@ export async function GET(request: Request) {
  automatic_status_matched: row.fiuu_vt_reconciliation_state === 'LATE_SUCCESS_REVIEW'
   && hasMatchedStatus(row.fiuu_vt_review_evidence, row.provider_result, row.provider_transaction_id),
  review_state: row.fiuu_vt_reconciliation_state,
+ operational_attention: row.status === 'PENDING' && !row.fiuu_vt_cashier_released_at && Number.isFinite(deadline) && deadline <= now
+  ? { kind: 'AGED_PENDING' as const, attention_since: new Date(deadline).toISOString(), final_status_unknown: true as const } : null,
  review_evidence: sanitizeEvidence(row.fiuu_vt_review_evidence),
  provider_transaction_id: row.provider_transaction_id,
  provider_confirmed_at: row.provider_confirmed_at,
@@ -150,7 +160,8 @@ export async function GET(request: Request) {
  failed_at: row.failed_at,
  transaction_id: row.transaction_id,
  branch: Array.isArray(row.branch) ? (row.branch[0] ?? null) : row.branch,
- }));
+ });
+ });
 
  return NextResponse.json({
   reviews,

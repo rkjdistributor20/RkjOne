@@ -1,5 +1,53 @@
 # RKJ One API Spec
 
+`POST /api/pos/transactions` requires an online CASH `cart_session_id` and
+uses service-only `replay_registered_pos_cash_checkout` before mutable SOP,
+schedule, stock or shift-membership checks. Current branch authorization and
+official tablet authentication still apply. The first checkout calls
+`process_registered_pos_cash_checkout`, binding actor, device enrollment,
+branch, shift and normalized items/tender/contact fields atomically to its
+receipt. An exact retry returns that receipt, including after shift closure;
+a changed request is a conflict. Fresh online CASH also requires
+`checkout_protocol: 1`; original receipt replay remains available to older
+clients. Offline synchronization retains its own IDs.
+The client persists a payload-free online CASH marker before submission and
+refuses an offline sale for that same branch/shift/cart until the original
+receipt is obtained. Marker persistence failure prevents submission; ambiguous
+errors retain it across reloads and cashier changes. The same unresolved cart
+cannot switch to QR/MIXED or offline CASH. A new cart is independent.
+
+The client also verifies a durable QR creation key and exact request fingerprint
+before POST, reusing it after response loss/reload. A changed same-cart request
+cannot overwrite it or become manual QR/CASH/offline payment. The marker hands
+off only to verified local active-payment storage or an authoritative receipt;
+session-only fallback retains it. Stored active QR identity continues to block
+same-cart offline payment after handoff. A delayed response for a replaced cart
+is retained for recovery and does not launch a new native SALE.
+
+Fresh automatic payment INSERT and `cash-cart:`/`manual-qr:` transaction INSERT
+share the exact organization/branch/shift row lock before checking committed
+same-cart financial links or unresolved online intents. The guards run first
+among BEFORE INSERT triggers and require READ COMMITTED so a waiting creation
+uses a fresh post-lock snapshot. Unsupported isolation fails closed for fresh
+creation; exact receipt replay performs no INSERT and remains available.
+
+`POST /api/pos/qr-payments` authenticates and checks the original idempotency
+key before mutable fresh-sale checks. Recorded environment and immutable client
+intent govern replay; current prices must not replace the original receipt.
+Fresh VT creation and `POST /api/pos/qr-payments/[paymentId]/vt-attempt` SALE
+require `fiuu_vt_sale_protocol: 1`, recovery runtime readiness and native APK
+version 25+ telemetry reported within 24 hours, allowing five minutes of clock
+skew. These compatibility checks are not device attestation. Enrollment remains
+mandatory. Original replay, STATUS, VOID, callback and PATCH recovery paths
+remain available to older clients; only new SALE work is gated.
+
+Recovery worker results include `stalledPending` bounded operational counters
+for expired unreleased PENDING intents, with deduplicated HQ alerts. Missing
+inspection fails worker health with 503. Finance reviews expose aged PENDING
+as `operational_attention.kind: AGED_PENDING`, without changing its financial
+status or asserting a final bank result. Active callback leases and recent
+exact success evidence defer the monitor alert.
+
 `GET /api/cron/fiuu-vt-monitor` requires the existing server-only CRON_SECRET
 Bearer authorization and returns no-store JSON: 200 recent, 503 stale/unavailable,
 401 unauthorized. It never changes payment/lane state and remains available when

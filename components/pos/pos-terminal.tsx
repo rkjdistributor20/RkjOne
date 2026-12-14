@@ -405,7 +405,11 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  useEffect(() => {
   if (!productionDeviceId) return;
   let cancelled = false;
-  void (async () => {
+  let statusSyncInFlight = false;
+  async function refreshNativeStatus() {
+   if (cancelled || statusSyncInFlight || !navigator.onLine) return;
+   statusSyncInFlight = true;
+   try {
    const status = await readDeviceManagementStatus();
    const result = await syncPosDeviceManagement(status).catch(() => null);
    const fiuuVtStatus = await readFiuuVtStatus().catch(() => null);
@@ -435,8 +439,21 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
      }
      : current);
    }
-  })();
-  return () => { cancelled = true; };
+   } finally {
+    statusSyncInFlight = false;
+   }
+  }
+  void refreshNativeStatus();
+  const refresh = () => { void refreshNativeStatus(); };
+  const timer = window.setInterval(refresh, 5 * 60 * 1000);
+  window.addEventListener('online', refresh);
+  window.addEventListener('focus', refresh);
+  return () => {
+   cancelled = true;
+   window.clearInterval(timer);
+   window.removeEventListener('online', refresh);
+   window.removeEventListener('focus', refresh);
+  };
  }, [productionDeviceId]);
 
  useEffect(() => {

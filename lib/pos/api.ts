@@ -1,4 +1,6 @@
 import type { RotiExpirySummary } from '@/lib/stock/expiry';
+import { FIUU_VT_SALE_PROTOCOL_VERSION } from './fiuu-vt-sale-protocol';
+import { POS_CHECKOUT_PROTOCOL_VERSION } from './checkout-replay';
 import { ClientJsonError, fetchJson } from '../client/fetch-json';
 import type {
  CreateSalePayload,
@@ -250,7 +252,7 @@ export async function createSale(payload: CreateSalePayload) {
   manual_payment_review_error: string | null;
  }>('/api/pos/transactions', {
  method: 'POST',
- body: JSON.stringify(payload),
+ body: JSON.stringify({ ...payload, checkout_protocol: POS_CHECKOUT_PROTOCOL_VERSION }),
  });
 }
 
@@ -345,7 +347,7 @@ export async function createPosQrPayment(
    };
   }>('/api/pos/qr-payments', {
    method: 'POST',
-   body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey }),
+   body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey, fiuu_vt_sale_protocol: FIUU_VT_SALE_PROTOCOL_VERSION }),
   });
  } catch (error) {
   if (error instanceof ClientJsonError) {
@@ -423,6 +425,7 @@ export async function createFiuuVtAttempt(
    method: 'POST',
    body: JSON.stringify({
     op_type: opType,
+    ...(opType === 'SALE' ? { fiuu_vt_sale_protocol: FIUU_VT_SALE_PROTOCOL_VERSION } : {}),
     ...(opType === 'STATUS' && options?.originalOrderCheck ? {
      original_order_check: true,
      ...(options.parkUnlaunchedOriginal ? { park_unlaunched_original: true } : {}),

@@ -1,0 +1,11 @@
+{
+ "target": "production",
+ "controller_hash_encoding": "UTF-8 canonical LF",
+ "controllers": [
+  {"version":"20261214103000","file":"business-timezone-production-release.sql","sha256":"3438c07b20202222efb9ed8d28822767f0e590f5be78dec2583e083c0d4d5665","migration_sha256":"eeeffeaec7d43aec45afccb6f6b68e26d595fb7043014fa645398d2e97965f24"},
+  {"version":"20261214104500","file":"stalled-pending-production-release.sql","sha256":"e05ea4356975c9eadf7e629b75e46ddab3c5b08bfa67c9fdc3f76d358b40a4cc","migration_sha256":"17c47494b74731f0cf6275002c1274a3811c9fb1324be81bb3ddcb2d515f3394"},
+  {"version":"20261214113000","file":"cash-checkout-release.sql","sha256":"8f63ed5f2ecbddd70da5092888f77b5989b650016227da378ab6a7f909675cb0","migration_sha256":"a26676745e63ded306716872e44b7837cc44f10ac23dfbe8a00a46c8d9bd4570"},
+  {"version":"20261214114000","file":"checkout-serialization-release.sql","sha256":"25b279a3b0b41d3268d42778559a6150e189abaaff3edfc7bc950b7e70b293d9","migration_sha256":"57bb9a00dc3320d48cae17e566dfe99ef2c9476a62a08bd8dafecbdab882feb5"},
+  {"version":"20261214114500","file":"net-cash-release.sql","sha256":"a10274468feee4cf64791e12403aad2e3d33f7f3c85c60bc1a10e410593d2655","migration_sha256":"e93bc2421974895951ab3d63ae9eb7d81a369ade6c97d45b1fcda50d9a6817fb"}
+ ]
+}
