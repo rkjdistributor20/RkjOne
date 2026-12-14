@@ -94,3 +94,20 @@ through the official Finance workflow using the original evidence.
 
 The change is a backend-only recovery path. It introduces no Android protocol,
 cashier checkout behavior, payment-provider call or new customer charge.
+
+## Observed Production release
+
+On 14 December 2026 MYT, source release `08b1992` was observed through the live
+release API and health returned ready. The exact migration was registered with
+source MD5 `363e10e11569543f76d2cc8ef5fe594c` after a successful Production DDL
+rollback rehearsal. The executed release controller matched the separate builder
+output SHA256 `158b80ff4b567c5a85818636f6409e6e6724cf21e4b8593a413af01aa02db130`.
+
+One recovery passed an actual complete financial rollback rehearsal and was then
+committed at 09:40:55. Independent postverification confirmed two captured-price
+items, one receipt/tender, six ordinary SALE movements, two corrective credits,
+unchanged source and allocated batches, full history prefix and all raw and
+operational daily metrics. Private case identifiers and exports remain outside Git.
+At 09:46:31, organization checks found no missing paid receipts, duplicate sale
+links, duplicate receipts or negative stock. The independent backend heartbeat
+covered all 36 branches with HTTP200 and no configuration/review errors.

@@ -9,18 +9,19 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   accounts and 72 November/December reports were verified on 14 December.
   Official recovery posted 93 payments/RM847.50 with independent receipt,
   original-shift/cashier, price, stock and daily-summary verification.
-  Current verified checkpoint — 101 original payments/RM925.50 officially posted,
+  Current verified checkpoint — 102 original payments/RM932.00 officially posted,
   including one marked trial/RM3.50 excluded from operational trading. All 940
   exact original Failed cases and one formerly absent case are officially
-  CONFIRMED_NOT_CHARGED. Original remainder: 154 = 136 absent + 13 stock + five
+  CONFIRMED_NOT_CHARGED. Original remainder: 153 = 136 absent + 12 stock + five
   nearby-basket cases. Four newer cases are also resolved: three no-charge and
   one natural PAID/RM7.00 without Finance override. Across the original 1,196
-  plus four new records: 1,046 resolved and 154 remaining. Of the later 1,107
-  requested records, 953 are resolved. Private evidence stays out of Git.
-  Closing integrity check at 03:24:15 MYT observed queue 157: all exact 154 scoped
-  orders plus three newer cases (BR005 QUARANTINED, BR024/BR025 PENDING), outside
-  this scope and not counted as resolved. Receipt/link/negative-stock defects zero;
-  worker at 03:24:03 HTTP200 covered all 36 branches without configuration/review errors.
+  plus four new records: 1,047 resolved and 153 remaining. Of the later 1,107
+  requested records, 954 are resolved. Private evidence stays out of Git.
+  Exact order/gross verification at 09:41:25 MYT observed queue 174: all 153 scoped
+  orders plus 21 newer cases (18 QUARANTINED, three PENDING), outside this scope
+  and not counted as resolved. The 09:46:31 integrity read found no missing receipts,
+  duplicate receipts/sale links or negative stock; worker HTTP200 at 09:46:02
+  covered all 36 branches with no configuration/review errors.
   Prior release evidence: `OMEGA_RELEASE_2026-12-13.md`.
 - Done — Production migration `20261214013000` scopes both sale processors to MYT
   so midnight rows reach the existing daily aggregator. Real PostgreSQL tests
@@ -36,22 +37,38 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
   parent reports. All 26 original held positives received evidence-only HQ audits;
   three exact foreign SALE matches/RM30 and the marked trial/RM3.50 subsequently
   posted through official resolvers with original provenance retained. Remaining
-  positive holds after four count-attribution postings: 18/RM216.00. Private audited foreign workflows were deployed
+  positive holds after the subsequent legacy posting: 17/RM209.50. Private audited foreign workflows were deployed
   through migrations `20261214023000` (`4f885cf`) and `20261214024500` (`a214252`),
   with exact Production rollback rehearsals. Final Failed evidence resolves only
   the exact original attempt; trial markers and distinct paid replacements remain.
 - Done — user-approved support request for the 136 still-absent orders sent to
   Fiuu on 14 December, 02:41 MYT; Sent and the exact attachment were verified.
-  Seven exact-order incoming-mail searches returned no matches; a known-proof
-  positive control matched. No reply or missing search result proves no charge.
+  Seven early exact-order incoming-mail searches and six morning searches covering
+  all 136 orders returned no matches; a known-proof positive control matched.
+  The morning thread check still found no reply. Absence does not prove no charge.
 - Done — four stock-attribution cases/RM44.50 posted through the official RPC,
   each separately committed after a complete financial rollback rehearsal.
   Seven captured-price item rows and 22 sale movements independently verified;
   original evidence including late-success provenance retained. Allocated bread
   reclassification nets to zero; original count/capture and other ordinary BOM
-  deductions remain. No goods receipt was fabricated or replayed. Remaining:
-  13 stock and five nearby-basket cases. Historical 22-case packet superseded
-  by the 18-case local action review.
+  deductions remain. No goods receipt was fabricated or replayed. The later legacy
+  posting leaves 12 stock and five nearby-basket cases. Historical 22/18-case
+  packets are superseded by the 17-case local action review.
+- Done — additive legacy migration `20261214093000`, source SHA256
+  `57c205c0bedb6c0bdb4e5ee06cfe5d3a708f44e711eac9f92f1890d8fb26e274`,
+  deployed after exact sixteen-routine baseline and Production DDL rollback.
+  One verified paid order/RM6.50 posted after full financial rollback rehearsal:
+  two original-price items, six SALE movements, two paired COUNT credits, unchanged
+  allocated batches/source documents and full ordered history. Raw and operational
+  daily metrics match. Forty-six PostgreSQL cases, old-resolver integration,
+  TypeScript, lint and independent review passed. The applied capture migration
+  remains unchanged; both allocation tables share serialized capacity protection.
+  Source release `08b1992` and application health were observed live.
+  See `FIUU_LEGACY_COUNT_ATTRIBUTION.md` for limits and safe stop procedure.
+- Done — five nearby-case causal review: distinct callbacks/carts do not prove
+  separate goods. Seventeen intents and nineteen stock keys reviewed; all five
+  grouped first-count bread variances are nonnegative. No additional basket loss
+  is established; goods/replacement linkage remains unresolved. No forced state.
 - Done — full 1,168 tests/104 files and Next build passed before the final
   late-success extension; then 29 targeted PostgreSQL tests, TypeScript and lint
   passed, along with 138 API tests. Production exact-source release `f9227a5`

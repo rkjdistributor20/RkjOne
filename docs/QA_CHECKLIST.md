@@ -26,15 +26,29 @@ Use this checklist for QA AI, Code Reviewer AI, and human review before merge/de
   captured amount and count by one; all other closure fields remain unchanged.
   Negative related-order review must reject any own success/active lease/link,
   retain the different order's provenance and create no sale, stock or shift change.
-- Latest verified reconciliation checkpoint: 101 original PAID/RM925.50, 941
-  original no-charge and 154 original unresolved; three new no-charge and one
+- Latest verified reconciliation checkpoint: 102 original PAID/RM932.00, 941
+  original no-charge and 153 original unresolved; three new no-charge and one
   natural PAID/RM7.00 are separate. Trial RM3.50 retains both markers and operational
   exclusion. Four count-attribution postings/RM44.50 independently verified:
   seven original-price item rows, 22 exact sale movements, full evidence prefix
   and nine raw/operational daily rows. Check paired bread reclassification nets
   to zero, original count/capture immutable and no receipt/stock is fabricated.
-  Remaining positive holds: 13 stock + five nearby baskets. Support request
+  Remaining positive holds: 12 stock + five nearby baskets. Support request
   for 136 absent orders was sent; no response or search absence is no-charge proof.
+- Legacy approved-count attribution: run the actual PostgreSQL 46-case suite,
+  including grouped positive/negative sibling items, request/actor/time provenance,
+  shared capacity in both directions, old modern-resolver integration, source
+  drift, receipt-time faults and complete rollback. Require the exact sixteen
+  metadata prerequisites and source SHA before DDL. Production DDL and financial
+  rollback rehearsals passed before one original-price recovery/RM6.50; independent
+  postverification found one receipt, two items, six SALE movements, two matching
+  credits, allocated net zero, source/batches unchanged and raw/operational daily
+  metrics correct. Missing modern capture alone does not invalidate proven legacy
+  approval provenance, but a broken modern record must never fall back to legacy.
+- Nearby duplicate review: first-count variances must be grouped across all batch
+  lines. All five reviewed bread variances were nonnegative. Different cart IDs,
+  callback fingerprints and provider references establish separate payment attempts,
+  not separate goods. Retain review pending actual goods or replacement linkage.
 
 - OMEGA: execute SQL tests for captured mixed tender after price edits,
   malformed evidence, rollback/idempotency, shared ingredients/missing balances,
