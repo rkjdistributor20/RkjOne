@@ -11,7 +11,7 @@ export async function PATCH(
  const profile = await getCurrentProfile();
  if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
  if (!MANAGER_ROLES.includes(profile.role)) {
- return NextResponse.json({ error: 'Hanya Hanif/pengurusan boleh kemas kini maintenance' }, { status: 403 });
+ return NextResponse.json({ error: 'Hanya pengurusan boleh kemas kini maintenance' }, { status: 403 });
  }
 
  const { id } = await params;

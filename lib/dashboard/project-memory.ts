@@ -31,7 +31,7 @@ export const RKJ_ONE_PROJECT_MEMORY = {
  ],
  company: [
   'HQ Teluk Intan, 36 kiosk dalam tiga kawasan operasi',
-  'Utara: Safuan, Tengah: Hakim, Selatan: Yati',
+  'Skop pengurus di Utara, Tengah dan Selatan ditetapkan dalam akses cawangan.',
   'Tiga entiti legal: RKJ, RKJ Distributor, RKJ Manufacturing',
   'Owner/Super Admin: Mat Isa; Admin: Norashikin; HR: Mohd Ali',
  ],

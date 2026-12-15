@@ -76,19 +76,12 @@ export async function POST(request: Request) {
  }
  }
 
- const { data: numberData, error: numberError } = await (supabase as SupabaseClient).rpc('next_maintenance_report_number', { p_org_id: profile.organization_id });
- if (numberError) return NextResponse.json({ error: numberError.message }, { status: 500 });
-
- const { data: hanif } = await (supabase as SupabaseClient).from('profiles').select('id').eq('organization_id', profile.organization_id).eq('role', 'MAINTENANCE_MANAGER').ilike('full_name', '%HANIF%').maybeSingle();
-
  const substituteRequired = Boolean(body.substitute_required);
 
  const { data, error } = await (supabase as SupabaseClient).from('maintenance_reports').insert({
  organization_id: profile.organization_id,
- report_number: numberData,
  branch_id: branchId,
  reported_by: profile.id,
- assigned_to: hanif?.id ?? null,
  report_type: body.report_type ?? (substituteRequired ? 'STAFF_SHORTAGE' : 'MAINTENANCE'),
  category: body.category ?? (substituteRequired ? 'STAFFING' : 'GENERAL'),
  priority: body.priority ?? 'MEDIUM',

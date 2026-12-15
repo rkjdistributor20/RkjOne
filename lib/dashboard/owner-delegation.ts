@@ -164,7 +164,7 @@ export const OWNER_GOVERNANCE_RULES: OwnerGovernanceRule[] = [
  {
  title: 'Maintenance dan emergency tidak tunggu owner',
  description:
- 'Hanif/Manager Maintenance perlu terima dan susun tindakan segera, owner hanya dimaklumkan jika impak operasi tinggi.',
+ 'Pengurusan menyelaras tindakan maintenance segera dan memaklumkan owner jika impak operasi tinggi.',
  href: '/maintenance',
  icon: Wrench,
  },

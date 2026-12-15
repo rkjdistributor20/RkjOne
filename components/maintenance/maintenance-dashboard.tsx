@@ -70,6 +70,15 @@ const STATUS_LABEL: Record<string, string> = {
  CANCELLED: 'Batal',
 };
 
+const SUBSTITUTE_STATUS_LABEL: Record<string, string> = {
+ NOT_REQUIRED: 'Tidak diperlukan',
+ REQUESTED: 'Diminta',
+ HANIF_ASSIGNED: 'Ditugaskan',
+ RELIEF_ASSIGNED: 'Ditugaskan',
+ COVERED: 'Selesai',
+ CANCELLED: 'Batal',
+};
+
 const CATEGORY_LABEL: Record<string, string> = {
  GENERAL: 'Umum',
  ELECTRICAL: 'Elektrik',
@@ -163,7 +172,7 @@ export function MaintenanceDashboard() {
  method: 'POST',
  body: JSON.stringify(form),
  });
- toast.success('Report maintenance dihantar kepada Hanif');
+ toast.success('Laporan maintenance dihantar kepada pengurusan');
  setForm({
  branch_id: '',
  report_type: 'MAINTENANCE',
@@ -204,7 +213,7 @@ export function MaintenanceDashboard() {
  <ModuleLayout>
  <ModuleHeader
  title="Maintenance Cawangan"
- description="Platform khas Hanif untuk menerima report maintenance semua cawangan Roti Kaya Junus dan urus staf ganti jika berlaku musibah atau kekurangan staf."
+ description="Hantar dan semak laporan maintenance cawangan serta permintaan staf ganti."
  icon={Wrench}
  actions={
  <Button variant="outline" onClick={load} disabled={loading}>
@@ -213,10 +222,7 @@ export function MaintenanceDashboard() {
  </Button>
  }
  badges={
- <>
- <Badge variant="secondary">Manager Maintenance: Muhammad Hanif</Badge>
  <Badge variant="outline">RKJ Distributor</Badge>
- </>
  }
  />
 
@@ -232,7 +238,7 @@ export function MaintenanceDashboard() {
  <div className="grid gap-4 lg:grid-cols-[0.9fr_1.4fr]">
  <SectionCard
  title="Hantar Report"
- description="Staf cawangan dan Area Manager boleh hantar isu untuk tindakan Hanif."
+ description="Staf cawangan dan Area Manager boleh hantar isu untuk tindakan pengurusan."
  >
  <div className="space-y-4">
  <div className="space-y-2">
@@ -318,7 +324,7 @@ export function MaintenanceDashboard() {
  onChange={(e) => setForm((f) => ({...f, substitute_required: e.target.checked }))}
  />
  <span>
- Perlu Hanif sebagai staf ganti kerana cawangan kekurangan staf / berlaku musibah.
+ Mohon staf ganti kerana kekurangan staf atau kecemasan di cawangan.
  </span>
  </label>
 
@@ -329,8 +335,8 @@ export function MaintenanceDashboard() {
  </SectionCard>
 
  <SectionCard
- title={managerMode ? 'Inbox Hanif' : 'Report Saya / Kawasan'}
- description={managerMode ? 'Hanif dan pengurusan boleh kemas kini status tindakan.' : 'Semak status report yang telah dihantar.'}
+ title={managerMode ? 'Barisan Laporan Maintenance' : 'Report Saya / Kawasan'}
+ description={managerMode ? 'Semak dan kemas kini status tindakan.' : 'Semak status report yang telah dihantar.'}
  >
  {reports.length === 0 ? (
  <EmptyState icon={CheckCircle2} title="Tiada report maintenance" description="Report baharu akan dipaparkan di sini." />) : (
@@ -345,7 +351,7 @@ export function MaintenanceDashboard() {
  {PRIORITY_LABEL[report.priority] ?? report.priority}
  </Badge>
  {report.substitute_required && (
- <Badge variant="outline">Staf ganti: {report.substitute_status}</Badge>)}
+ <Badge variant="outline">Staf ganti: {SUBSTITUTE_STATUS_LABEL[report.substitute_status] ?? report.substitute_status}</Badge>)}
  </div>
  <div>
  <p className="font-semibold">{report.title}</p>
@@ -364,7 +370,7 @@ export function MaintenanceDashboard() {
  <Button size="sm" variant="outline" onClick={() => updateStatus(report.id, 'REVIEWING')}>
  Semak
  </Button>
- <Button size="sm" variant="outline" onClick={() => updateStatus(report.id, 'IN_PROGRESS', report.substitute_required ? 'HANIF_ASSIGNED' : undefined)}>
+ <Button size="sm" variant="outline" onClick={() => updateStatus(report.id, 'IN_PROGRESS', report.substitute_required ? 'RELIEF_ASSIGNED' : undefined)}>
  Tindakan
  </Button>
  <Button size="sm" onClick={() => updateStatus(report.id, 'RESOLVED', report.substitute_required ? 'COVERED' : undefined)}>

@@ -135,7 +135,7 @@ export const OWNER_COMPANY_BLOCKS: OwnerCompanyBlock[] = [
  {
  id: 'dist-am',
  label: 'Pengurus Kawasan',
- description: 'Safuan - Hakim - Yati - operasi 36 cawangan',
+ description: 'Operasi 36 cawangan di Utara, Tengah dan Selatan',
  href: '/branches',
  icon: Users,
  },

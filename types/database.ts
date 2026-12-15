@@ -12323,7 +12323,7 @@ export interface MaintenanceReport {
  title: string;
  description: string;
  substitute_required: boolean;
- substitute_status: 'NOT_REQUIRED' | 'REQUESTED' | 'HANIF_ASSIGNED' | 'COVERED' | 'CANCELLED';
+ substitute_status: 'NOT_REQUIRED' | 'REQUESTED' | 'HANIF_ASSIGNED' | 'RELIEF_ASSIGNED' | 'COVERED' | 'CANCELLED';
  preferred_visit_date: string | null;
  contact_name: string | null;
  contact_phone: string | null;

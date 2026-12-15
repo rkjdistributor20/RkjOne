@@ -645,8 +645,8 @@ Generic gateway callbacks must provide `x-payment-signature` as HMAC-SHA256 of t
 | Finance | `/api/finance` | Collections, bank-in, reconciliation, QR manual, daily report. |
 | Payroll | `/api/payroll` | Rules, runs, approval, staff, payslip distribution, AI proposal. |
 | HR | `/api/hr` | Companies, profiles, leave balances, self-service requests, OM cover for AM leave. |
-| Roster/Shifts | `/api/roster`, `/api/shifts` | Plans, reminders, attendance, clock in/out. |
-| Maintenance | `/api/maintenance` | Maintenance reports and detail updates. |
+| Roster/Shifts | `/api/roster`, `/api/shifts` | Plans, attendance and clock in/out. Each AM receives their own reminder for a granted branch, at most once per roster week and reminder date. |
+| Maintenance | `/api/maintenance` | AM submissions require a branch grant. New reports go to the active Maintenance Manager when there is exactly one, or remain in the management queue for HQ. |
 | Sales Agent | `/api/sales-agent` | Account, catalog, orders, payments, admin, receipts, subscriptions. |
 | Reports | `/api/reports` | Overview, sales, inventory, fleet, products, staff, branches. |
 | Approvals | `/api/approvals` | Approve/reject workflows. |

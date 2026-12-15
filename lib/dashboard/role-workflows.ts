@@ -165,7 +165,7 @@ const ROLE_WORKFLOWS: Record<UserRole, RoleWorkflow> = {
  { title: 'Meeting pengurusan highway', description: 'Rekod meeting highway untuk satu atau banyak cawangan yang terlibat.', href: '/dashboard#am-operations-planner', module: 'Perancangan AM', cadence: 'Ikut Keperluan' },
  { title: 'Pantau inventory kiosk', description: 'Selesaikan stok rendah, pindahan cawangan dan order ke HQ.', href: '/inventory', module: 'Inventori', cadence: 'Harian' },
  { title: 'Mohon cuti dengan cover OM', description: 'Jika AM bercuti, hantar permohonan HRMIS awal supaya OM boleh cover kawasan sebelum HR buat kelulusan rasmi.', href: '/hr', module: 'HR Syarikat', cadence: 'Ikut Keperluan' },
- { title: 'Laporkan maintenance/staf shortage', description: 'Hantar laporan kepada Hanif untuk maintenance atau keperluan staf ganti.', href: '/maintenance', module: 'Maintenance', cadence: 'Ikut Keperluan' },
+ { title: 'Laporkan maintenance/staf shortage', description: 'Hantar laporan maintenance atau permintaan staf ganti kepada pengurusan.', href: '/maintenance', module: 'Maintenance', cadence: 'Ikut Keperluan' },
  ],
  },
  DRIVER: {

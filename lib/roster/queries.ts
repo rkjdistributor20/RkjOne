@@ -177,8 +177,6 @@ export async function getStaffScheduleForProfile(
 
 export async function syncRosterReminders(
  supabase: SupabaseClient,
- orgId: string,
- managerProfileId: string,
  branchStatuses: RosterBranchStatus[]) {
  const today = malaysiaRosterDate();
  const targetWeek = branchStatuses[0]?.week_start_date ?? getNextWeekStart();
@@ -191,34 +189,21 @@ export async function syncRosterReminders(
 
  let sent = 0;
  for (const b of pending) {
- const { data: existing } = await supabase.from('weekly_roster_reminder_log').select('id').eq('branch_id', b.branch_id).eq('week_start_date', targetWeek).eq('reminder_date', today).maybeSingle();
-
- if (existing) continue;
-
  const urgency = b.is_overdue
  ? 'LEWAT'
  : b.days_until_deadline <= 1
  ? 'ESOK DEADLINE'
  : `${b.days_until_deadline} hari lagi`;
 
- await supabase.from('notifications').insert({
- organization_id: orgId,
- recipient_id: managerProfileId,
- type: 'ROSTER_DUE',
- title: `Jadual staf ${b.branch_code} belum siap`,
- message: `Minggu ${formatWeekRange(targetWeek)} - ${urgency}. Siapkan sebelum Ahad.`,
- link: `/shifts?tab=roster&branch=${b.branch_id}&week=${targetWeek}`,
+ const { data: created, error } = await supabase.rpc('send_roster_reminder', {
+ p_branch_id: b.branch_id,
+ p_week_start: targetWeek,
+ p_reminder_date: today,
+ p_title: `Jadual staf ${b.branch_code} belum siap`,
+ p_message: `Minggu ${formatWeekRange(targetWeek)} - ${urgency}. Siapkan sebelum Ahad.`,
  });
-
- await supabase.from('weekly_roster_reminder_log').insert({
- organization_id: orgId,
- branch_id: b.branch_id,
- week_start_date: targetWeek,
- manager_profile_id: managerProfileId,
- reminder_date: today,
- });
-
- sent += 1;
+ if (error) throw error;
+ if (created) sent += 1;
  }
 
  return { sent };

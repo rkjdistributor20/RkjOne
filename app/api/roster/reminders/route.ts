@@ -19,7 +19,7 @@ export async function POST() {
   const supabase = await createClient();
   const branchIds = await rosterScope(supabase, profile);
   const statuses = await getRosterStatusForBranches(supabase, profile.organization_id, branchIds ?? []);
-  const result = await syncRosterReminders(supabase, profile.organization_id, profile.id, statuses);
+ const result = await syncRosterReminders(supabase, statuses);
   return NextResponse.json(result);
  } catch (error) {
   return rosterErrorResponse(error);

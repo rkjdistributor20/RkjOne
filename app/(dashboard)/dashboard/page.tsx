@@ -346,11 +346,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  ? hydrateDashboardStatsStockCounts(statsBase, kioskOverview)
  : null;
 
- await syncRosterReminders(
- supabase,
- profile.organization_id,
- profile.id,
- rosterStatuses);
+ // A reminder delivery issue should leave the operational dashboard available.
+ await syncRosterReminders(supabase, rosterStatuses).catch((error) => {
+  console.error('Failed to deliver AM roster reminders', error);
+ });
 
  const { insights, summary: insightsSummary } = buildAreaManagerInsights({
  stats,
