@@ -35,9 +35,25 @@ try {
   await db.exec('GRANT SELECT ON public.dashboard_stats TO authenticated;');
   await db.exec(read('../migrations/20261130122500_myt_management_finance_rollups.sql'));
   await db.exec(`
+    SET ROLE authenticated;
+    SELECT set_config('request.jwt.claim.sub',test_id(21)::text,false);
+    CREATE TEMP TABLE rollups_before AS
+      SELECT * FROM read_myt_pos_rollups(test_id(1),NULL,'2026-11-27','2026-11-28');
+    RESET ROLE;
+  `);
+  await db.exec('BEGIN;\n' + read('../migrations/20261218153949_optimize_myt_dashboard_rollups.sql') + '\nCOMMIT;');
+  await db.exec(`
     SET TIME ZONE 'America/Los_Angeles';
     SET ROLE authenticated;
     SELECT set_config('request.jwt.claim.sub',test_id(21)::text,false);
+    WITH actual AS (
+      SELECT * FROM read_myt_pos_rollups(test_id(1),NULL,'2026-11-27','2026-11-28')
+    )
+    SELECT check_report(NOT EXISTS ((TABLE rollups_before EXCEPT ALL TABLE actual)
+      UNION ALL (TABLE actual EXCEPT ALL TABLE rollups_before)), 'optimized rollups match the previous ledger totals');
+    SELECT check_report(NOT EXISTS (
+      SELECT 1 FROM read_myt_pos_rollups(test_id(1),NULL,'2026-11-27','500000-12-31')
+    ), 'out-of-range dates return no rows');
     SELECT check_report(NOT EXISTS (
       SELECT 1 FROM read_myt_pos_rollups(test_id(1),ARRAY[test_id(13)],'2026-11-27','2026-11-28')
     ), 'MYT RPC may not include an unassigned same-region branch');
