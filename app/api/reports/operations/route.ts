@@ -10,6 +10,7 @@ const noStore = { 'Cache-Control': 'private, no-store' };
 const roles = new Set(['SUPER_ADMIN', 'ADMIN', 'AREA_MANAGER']);
 const exportLimit = 5000;
 const exportByteLimit = 4 * 1024 * 1024;
+export const maxDuration = 35;
 
 function json(data: unknown, status = 200) {
  return NextResponse.json(data, { status, headers: noStore });
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
  const limit = receiptView ? 1 : exporting ? exportLimit + 1 : query.limit;
  const offset = (page - 1) * limit;
  const supabase = await createClient();
+ const startedAt = Date.now();
  // This RPC is not in generated database types yet. Only the user's cookie
  // session is used. SQL validates scope and filters in the same snapshot that
  // supplies the rows, filter choices, and full filtered totals.
@@ -74,7 +76,12 @@ export async function GET(request: Request) {
   if (error.code === '42501') return json({ error: 'Tiada akses kepada laporan atau cawangan ini' }, 403);
   if (error.code === '22023') return json({ error: 'Penapis laporan tidak sah' }, 400);
   if (error.code === 'PGRST301') return json({ error: 'Unauthorized' }, 401);
-  console.error('Operations report read failed', { view: query.view, code: error.code });
+  console.error('Operations report read failed', {
+   view: query.view, code: error.code, durationMs: Date.now() - startedAt,
+  });
+  if (error.code === '57014' || error.code === '504') {
+   return json({ error: 'Laporan mengambil masa terlalu lama. Tekan Cuba lagi untuk memuat semula.' }, 504);
+  }
   return json({ error: 'Laporan tidak dapat dimuatkan' }, 500);
  }
  if (!isReport(data)) return json({ error: 'Respons laporan tidak sah' }, 500);
@@ -90,6 +97,9 @@ export async function GET(request: Request) {
   return json({ error: 'Respons laporan tidak lengkap' }, 500);
  }
  if (!exporting) {
+  if (query.view === 'summary' && !query.branchId) {
+   console.info('Operations report summary loaded', { durationMs: Date.now() - startedAt });
+  }
   const response: OperationsReportResponse = { ...data, page, limit, has_more: !receiptView && offset + limit < data.total_rows };
   return json(response);
  }

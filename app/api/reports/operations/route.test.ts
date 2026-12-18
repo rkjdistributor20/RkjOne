@@ -56,6 +56,16 @@ beforeEach(() => {
 });
 
 describe('operations report auth and scope', () => {
+ it('reports an RPC timeout without leaking database details or issuing a second query', async () => {
+  mocks.rpc.mockResolvedValue({ error: { code: '57014', message: 'private database timeout details' } });
+  const response = await GET(request());
+  expect(response.status).toBe(504);
+  expect(await response.json()).toEqual({
+   error: 'Laporan mengambil masa terlalu lama. Tekan Cuba lagi untuk memuat semula.',
+  });
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+ });
+
  it('rejects anonymous and ineligible roles before creating a report client', async () => {
   mocks.profile.mockResolvedValueOnce(null).mockResolvedValueOnce({ role: 'STAFF' })
    .mockResolvedValueOnce({ role: 'FINANCE' });
