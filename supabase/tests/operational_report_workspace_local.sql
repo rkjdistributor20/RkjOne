@@ -143,6 +143,7 @@ INSERT INTO profile_branch_access VALUES
 \ir ../migrations/20261127100000_scoped_operational_reports.sql
 \ir ../migrations/20261127221500_scoped_report_pos_details.sql
 \ir ../migrations/20261128010000_operational_report_workspace.sql
+\ir ../migrations/20261218155020_optimize_operations_report_sales.sql
 
 INSERT INTO staff VALUES
  (test_id(301), test_id(1), test_id(13), test_id(22)), (test_id(302), test_id(1), test_id(11), test_id(27));
