@@ -14,6 +14,7 @@ interface AuthProviderProps {
  children: React.ReactNode;
  posDeviceContext: PosDeviceContext;
  kioskBypassed: boolean;
+ showOmSupervision?: boolean;
 }
 
 function syncAuthStore(
@@ -33,6 +34,7 @@ export function AuthProvider({
  permissions,
  posDeviceContext,
  kioskBypassed,
+ showOmSupervision,
  children,
 }: AuthProviderProps) {
  useLayoutEffect(() => {
@@ -44,7 +46,7 @@ export function AuthProvider({
  }, [profile, permissions]);
 
  return (
- <AppShell posDeviceContext={posDeviceContext} kioskBypassed={kioskBypassed}>
+ <AppShell posDeviceContext={posDeviceContext} kioskBypassed={kioskBypassed} showOmSupervision={showOmSupervision}>
  {children}
  </AppShell>);
 }

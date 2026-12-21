@@ -76,6 +76,7 @@ interface AppShellProps {
  children: React.ReactNode;
  posDeviceContext: PosDeviceContext;
  kioskBypassed: boolean;
+ showOmSupervision?: boolean;
 }
 
 function SidebarBrand() {
@@ -89,7 +90,7 @@ function SidebarBrand() {
  </div>);
 }
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ onNavigate, showOmSupervision }: { onNavigate?: () => void; showOmSupervision?: boolean }) {
  const pathname = usePathname();
  const { profile, permissions } = useAuthStore();
  const { t } = useLanguage();
@@ -97,6 +98,12 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
  if (!profile) return null;
 
  const groups = getVisibleNavGroups(profile.role, permissions, profile);
+ const command = groups.find(group => group.group === 'command');
+ if (command && showOmSupervision && profile.role === 'OPERATION_MANAGER') {
+  command.items.splice(1, 0, {
+   href: '/dashboard#tindakan-am', label: 'Pemantauan AM', module: 'reports', icon: 'Users', group: 'command',
+  });
+ }
 
  return (
  <nav className="flex flex-col gap-3 px-3">
@@ -194,7 +201,7 @@ function UserFooter({ onLogout }: { onLogout: () => void }) {
  </div>);
 }
 
-export function AppShell({ children, posDeviceContext, kioskBypassed }: AppShellProps) {
+export function AppShell({ children, posDeviceContext, kioskBypassed, showOmSupervision }: AppShellProps) {
  const router = useRouter();
  const pathname = usePathname();
  const { profile } = useAuthStore();
@@ -339,7 +346,7 @@ export function AppShell({ children, posDeviceContext, kioskBypassed }: AppShell
  <aside className="hidden min-h-0 w-64 shrink-0 border-r border-white/10 bg-[linear-gradient(180deg,#111411_0%,#17130f_48%,#0f1b17_100%)] md:flex md:flex-col">
  <SidebarBrand />
  <div className="rkj-scrollbar flex-1 overflow-y-auto py-4">
- <NavLinks />
+ <NavLinks showOmSupervision={showOmSupervision} />
  </div>
  <UserFooter onLogout={handleLogout} />
  </aside>
@@ -358,7 +365,7 @@ export function AppShell({ children, posDeviceContext, kioskBypassed }: AppShell
  <SheetTitle className="sr-only">Menu navigasi RKJ One</SheetTitle>
  <SidebarBrand />
  <div className="flex-1 overflow-y-auto py-4">
- <NavLinks onNavigate={() => setMobileNavOpen(false)} />
+ <NavLinks showOmSupervision={showOmSupervision} onNavigate={() => setMobileNavOpen(false)} />
  </div>
  <UserFooter onLogout={handleLogout} />
  </SheetContent>

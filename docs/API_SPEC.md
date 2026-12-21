@@ -1,5 +1,15 @@
 # RKJ One API Spec
 
+## Pemantauan AM
+
+`read_om_am_roster` and `read_om_am_branch_detail` use the signed-in OM's
+delegated AM records and the AMs' active branch grants. `manage_om_am_task`
+creates a Jadual Operasi record and sends an assignment or update reminder to
+its assignee. Repeating the same assignment ID returns the original task.
+`resolve_om_am_approval` checks branch scope and delegates eligible operation
+requests to the existing approval resolver. AM task notices require the
+recipient's current assignment and branch access.
+
 `POST /api/pos/transactions` requires an online CASH `cart_session_id` and
 uses service-only `replay_registered_pos_cash_checkout` before mutable SOP,
 schedule, stock or shift-membership checks. Current branch authorization and

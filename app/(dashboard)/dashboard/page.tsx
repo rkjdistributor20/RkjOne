@@ -81,6 +81,7 @@ import type { RoleWorkflow } from '@/lib/dashboard/role-workflows';
 import { isDashboardRouteAllowed } from '@/lib/auth/route-access';
 import { readOmKioskDashboard, type OmDashboardQuery } from '@/lib/dashboard/om-kiosk-dashboard';
 import { OmKioskOperationsDashboard } from '@/components/dashboard/om-kiosk-operations-dashboard';
+import { readAmTaskNotices, readOmActions, readOmBranchDetail, readOmRoster } from '@/lib/dashboard/om-am-supervision';
 
 function operationQuickActions(legalEntityCode?: string | null) {
  if (legalEntityCode === 'RKJ_MFG') {
@@ -309,12 +310,35 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  }
 
  const supabase = await createClient();
+ const legalEntityCode = profile.legal_entity?.code ?? null;
+ let hasAmSupervision = false;
  if (profile.role === 'OPERATION_MANAGER') {
- const delegated = await readOmKioskDashboard(supabase, await searchParams ?? {});
- if (delegated.kind === 'ready') return (
-  <OmKioskOperationsDashboard data={delegated.data}
-   selectedManager={delegated.filters.p_am_id} selectedBranch={delegated.filters.p_branch_id} />
- );
+ const query = await searchParams ?? {};
+ const roster = await readOmRoster();
+ hasAmSupervision = Boolean(roster?.length);
+ if (query.om_view !== 'distributor' || legalEntityCode !== 'RKJ_DIST') {
+ const region = query.om_region ?? '';
+ const affiliated = roster?.filter(row => !region || row.regionId === region);
+ const selected = affiliated?.filter(row => (!query.om_am || row.managerId === query.om_am)
+  && (!query.om_branch || row.branchId === query.om_branch));
+ if (region && (!Array.isArray(affiliated) || selected?.length === 0)) {
+  return <ModuleLayout><DashboardAlert>Kawasan, AM atau cawangan di luar pilihan anda.{' '}
+   <Link className="underline" href="/dashboard">Tetapkan semula</Link>
+  </DashboardAlert></ModuleLayout>;
+ }
+ const delegated = await readOmKioskDashboard(supabase, query);
+ if (delegated.kind === 'ready') {
+  const branchIds = selected ? Array.from(new Set(selected.map(row => row.branchId))) : null;
+  const data = branchIds ? { ...delegated.data, rows: delegated.data.rows.filter(row => branchIds.includes(row.id)) } : delegated.data;
+  const [actionQueue, branchDetail] = await Promise.all([
+   selected ? readOmActions(supabase, profile.organization_id, selected) : undefined,
+   delegated.filters.p_branch_id && roster ? readOmBranchDetail(supabase, delegated.filters.p_branch_id, data.from, data.to) : undefined,
+  ]);
+  return <OmKioskOperationsDashboard data={data} roster={roster ?? undefined} assignments={selected}
+   selectedManager={delegated.filters.p_am_id} selectedBranch={delegated.filters.p_branch_id}
+   selectedRegion={typeof region === 'string' ? region : ''} actionQueue={actionQueue} actorId={profile.id} branchDetail={branchDetail}
+   distributor={legalEntityCode === 'RKJ_DIST'} />;
+ }
  if (delegated.kind !== 'not_configured') return (
   <ModuleLayout>
    <DashboardAlert>
@@ -326,13 +350,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   </ModuleLayout>
  );
  }
+ }
  const scope = await resolveScopedBranches(supabase, profile);
  const isAreaManager = profile.role === 'AREA_MANAGER';
- const legalEntityCode = profile.legal_entity?.code ?? null;
 
  if (isAreaManager) {
  const branchIds = scope.branchIds ?? [];
- const [statsBase, kioskOverview, context, branchMetrics, rosterStatuses] = await Promise.all([
+ const [statsBase, kioskOverview, context, branchMetrics, rosterStatuses, taskNotices] = await Promise.all([
  getDashboardStats(profile.organization_id, branchIds, { includeStockCounts: false }),
  fetchKioskOverviewForBranches(supabase, profile.organization_id, branchIds),
  getAreaManagerDashboardContext(
@@ -341,6 +365,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  branchIds),
  getAreaManagerBranchMetrics(supabase, profile.organization_id, branchIds),
  getRosterStatusForBranches(supabase, profile.organization_id, branchIds),
+ readAmTaskNotices(supabase),
  ]);
  const stats = statsBase
  ? hydrateDashboardStatsStockCounts(statsBase, kioskOverview)
@@ -368,6 +393,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  insights={insights}
  insightsSummary={insightsSummary}
  context={context}
+ taskNotices={taskNotices}
  />);
  }
 
@@ -509,6 +535,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  role: profile.role,
  legalEntityCode,
  });
+ if (hasAmSupervision) quickActions.unshift({ label: 'Pemantauan AM', href: '/dashboard', icon: UserRound, description: 'Prestasi, tugasan dan kelulusan AM' });
  const showManagementKpis = ['ADMIN', 'OPERATION_MANAGER', 'FINANCE'].includes(profile.role);
  const showLiveOperations = profile.role === 'ADMIN' ||
  profile.role === 'FINANCE' ||

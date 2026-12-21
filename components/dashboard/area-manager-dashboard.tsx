@@ -43,6 +43,7 @@ import { getRoleWorkflow } from '@/lib/dashboard/role-workflows';
 import { RoleProactiveCockpit } from '@/components/dashboard/role-proactive-cockpit';
 import { AmOperationsPlanner } from '@/components/dashboard/am-operations-planner';
 import { ManagementGovernancePanel } from '@/components/dashboard/management-governance-panel';
+import type { AmTaskNotice } from '@/lib/dashboard/om-am-supervision';
 
 type AreaManagerDashboardProps = {
  stats: DashboardStats | null;
@@ -54,6 +55,7 @@ type AreaManagerDashboardProps = {
  insights: AmInsight[];
  insightsSummary: AmInsightsSummary;
  context: AreaManagerContext;
+ taskNotices?: AmTaskNotice[];
 };
 
 function mergePerformanceRows(
@@ -78,6 +80,7 @@ export function AreaManagerDashboard({
  insights,
  insightsSummary,
  context,
+ taskNotices = [],
 }: AreaManagerDashboardProps) {
  const statsUnavailable = stats === null;
  const performanceRows = mergePerformanceRows(branchMetrics, kioskOverview.branches);
@@ -161,6 +164,15 @@ export function AreaManagerDashboard({
  </>
  }
  />
+
+ {taskNotices.length > 0 && <SectionCard title="Tugasan dan kemas kini daripada OM">
+  <ul className="space-y-2 text-sm">
+   {taskNotices.map(notice => <li key={notice.id} className="flex flex-wrap items-center gap-x-3 border-b py-2 last:border-0">
+    <Link className="font-medium underline" href={`/bookings/${notice.booking_id}`}>{notice.message}</Link>
+    <span className="text-muted-foreground">{notice.title}</span>
+   </li>)}
+  </ul>
+ </SectionCard>}
 
  <section className="space-y-3">
  <DashboardSectionHeading

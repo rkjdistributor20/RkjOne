@@ -4,6 +4,10 @@ Last updated: 2026-12-14
 
 Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
+- Review — Pemantauan AM adds scoped branch and region totals, operational
+  approvals, and assignment reminders through Jadual Operasi. Preserve the
+  Distributor workspace, existing role permissions and AM branch grants.
+
 - Done — Live POS prevention deployed at functional commit `94c266e` on
   14 December. Owner allowed the historical 153 to remain pending evidence.
   Delivered authenticated CASH

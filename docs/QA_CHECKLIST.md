@@ -4,6 +4,10 @@ Last updated: 2026-12-14
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.
 
+- Pemantauan AM: verify tablet filters, both AMs in a shared region, one sales
+  total per physical branch, cross-scope read and write denial, one booking
+  and notice on assignment retry, and continued Distributor navigation.
+
 - Live recurrence prevention: lose the online CASH response and replay the same
   checkout after stock/price/SOP changes and shift closure. Require one sale,
   one stock deduction and the original receipt; conflicting actor/device,

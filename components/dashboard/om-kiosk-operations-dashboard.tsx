@@ -1,10 +1,14 @@
 import Link from 'next/link';
+import { randomUUID } from 'node:crypto';
 import { BarChart3 } from 'lucide-react';
-import { ModuleHeader, ModuleLayout, formatRM } from '@/components/shared/module-ui';
+import { ModuleHeader, ModuleLayout, SectionCard, formatRM } from '@/components/shared/module-ui';
 import { formatCountReviewQuantity } from '@/lib/inventory/count-review';
 import { formatBagPcsLabel } from '@/lib/stock/catalog';
 import { mytDate, mytDateTime } from '@/lib/myt';
 import type { OmKioskBranch, OmKioskDashboardData, OmKioskStock } from '@/lib/dashboard/om-kiosk-dashboard';
+import type { OmAssignment, OmBranchDetail, readOmActions } from '@/lib/dashboard/om-am-supervision';
+import { OmAmFilters } from './om-am-filters';
+import { OmAssignmentForm, OmQueueAction } from './om-am-action-form';
 
 const money = (value: number | null) => value === null ? 'Belum tersedia' : formatRM(value);
 const time = (value: string | null) => value ? mytDateTime(value) : 'Belum direkod';
@@ -30,9 +34,9 @@ function stockWarning(item: OmKioskStock) {
  return 'Memadai';
 }
 
-function BranchDetails({ row }: { row: OmKioskBranch }) {
+function BranchDetails({ row, selected }: { row: OmKioskBranch; selected: boolean }) {
  return (
-  <details className="rounded-lg border bg-card p-4">
+  <details open={selected || undefined} className="rounded-lg border bg-card p-4">
    <summary className="cursor-pointer font-medium">
     {row.code} — {row.name}
     <span className="ml-2 text-sm text-muted-foreground">
@@ -81,19 +85,43 @@ function BranchDetails({ row }: { row: OmKioskBranch }) {
 }
 
 export function OmKioskOperationsDashboard({
- data, selectedManager, selectedBranch,
+ data, selectedManager, selectedBranch, selectedRegion, roster, assignments, actionQueue, actorId, distributor, branchDetail,
 }: {
  data: OmKioskDashboardData;
  selectedManager: string | null;
  selectedBranch: string | null;
+ selectedRegion?: string;
+ roster?: OmAssignment[];
+ assignments?: OmAssignment[];
+ actionQueue?: Awaited<ReturnType<typeof readOmActions>>;
+ actorId?: string;
+ distributor?: boolean;
+ branchDetail?: OmBranchDetail | null;
 }) {
  const today = mytDate();
- const sum = (field: 'recorded_sales' | 'cash' | 'confirmed_qr' | 'transactions') =>
-  data.rows.some(row => row[field] === null) ? null : data.rows.reduce((n, row) => n + (row[field] ?? 0), 0);
+ const rows = Array.from(new Map(data.rows.map(row => [row.id, row])).values());
+ const managers = new Map(assignments?.map(row => [row.managerId, row.managerName]));
+ const branches = new Map(assignments?.map(row => [row.branchId, row.branchCode]));
+ const names = new Map(roster?.map(row => [row.managerId, row.managerName]));
+ const regions = new Map(assignments?.map(row => [row.regionId, row.regionName]));
+ const branchHref = (id: string) => `/dashboard?${new URLSearchParams({
+  om_branch: id, om_region: selectedRegion ?? '', om_am: selectedManager ?? '', om_from: data.from, om_to: data.to,
+ })}#prestasi-cawangan`;
+ const sum = (field: 'recorded_sales' | 'cash' | 'confirmed_qr' | 'transactions', scope = rows) =>
+  scope.some(row => row[field] === null) ? null : scope.reduce((n, row) => n + (row[field] ?? 0), 0);
  return (
   <ModuleLayout>
-   <ModuleHeader title="Operasi Kiosk OM" description="Jualan, stok dan syif cawangan di bawah AM yang ditugaskan." icon={BarChart3} />
-   <form action="/dashboard" method="get" className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+   <ModuleHeader title="Pemantauan AM" description="Prestasi cawangan, tugasan dan kelulusan operasi." icon={BarChart3}
+    actions={distributor && <Link className="rounded-md border bg-background px-3 py-2 text-sm font-medium" href="/dashboard?om_view=distributor">Pusat Kawalan Distributor</Link>} />
+   {roster ? <>
+    <nav aria-label="Bahagian Pemantauan AM" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+     <a href="#tindakan-am" className="underline underline-offset-4">Perlu tindakan</a>
+     <a href="#senarai-am" className="underline underline-offset-4">AM dan cawangan</a>
+     <a href="#prestasi-cawangan" className="underline underline-offset-4">Prestasi cawangan</a>
+    </nav>
+    <OmAmFilters key={`${selectedRegion}/${selectedManager}/${selectedBranch}/${data.from}/${data.to}`} roster={roster}
+     values={{ region: selectedRegion ?? '', manager: selectedManager ?? '', branch: selectedBranch ?? '', from: data.from, to: data.to }} today={today} />
+   </> : <form action="/dashboard" method="get" className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
     <label className="grid gap-1 text-sm">AM
      <select name="om_am" className="rounded border bg-background p-2" defaultValue={selectedManager ?? ''}>
       <option value="">Semua AM ditugaskan</option>
@@ -116,8 +144,82 @@ export function OmKioskOperationsDashboard({
      <button type="submit" className="rounded border bg-primary px-3 py-2 text-sm text-primary-foreground">Tapis</button>
      <Link className="text-sm underline" href="/dashboard">Tetapkan semula</Link>
     </div>
-   </form>
-   <section className="space-y-3">
+   </form>}
+   {actionQueue && <section id="tindakan-am" className="scroll-mt-24 space-y-3">
+    <h2 className="font-semibold">Perlu tindakan</h2>
+    {actionQueue.unavailable && <p role="status" className="text-sm text-amber-700">Sebahagian rekod tindakan gagal dimuatkan.</p>}
+    <div className="grid min-w-0 gap-3 xl:grid-cols-3">
+     <SectionCard title="Kelulusan menunggu">
+      <ul className="space-y-3 text-sm">
+       {actionQueue.approvals.map(row => <li key={row.id} className="space-y-2 border-b pb-3 last:border-0">
+        <p className="font-medium">{row.title}</p>
+        <p className="text-muted-foreground">{branches.get(row.branch_id)} · {time(row.created_at)}</p>
+        <OmQueueAction id={row.id} approval />
+       </li>)}
+       {!actionQueue.approvals.length && <li>Tiada kelulusan operasi menunggu dalam pilihan ini.</li>}
+      </ul>
+     </SectionCard>
+     <SectionCard title="Tugasan AM">
+      <ul className="space-y-3 text-sm">
+       {actionQueue.tasks.map(row => {
+        const open = row.status === 'PENDING' || row.status === 'CONFIRMED';
+        const overdue = open && row.scheduled_date < today;
+        const status = ({ PENDING: 'Menunggu', CONFIRMED: 'Disahkan', COMPLETED: 'Selesai', CANCELLED: 'Dibatalkan', NO_SHOW: 'Tidak hadir' } as Record<string, string>)[row.status] ?? row.status;
+        return <li key={row.id} className="space-y-2 border-b pb-3 last:border-0">
+         <Link className="font-medium underline" href={`/bookings/${row.id}`}>{row.title}</Link>
+         <p className="text-muted-foreground">{branches.get(row.branch_id)} · {names.get(row.assigned_to)} · {row.scheduled_date}</p>
+         <p className={overdue ? 'font-semibold text-destructive' : 'text-muted-foreground'}>{overdue ? 'Lewat · ' : ''}{status} · {time(row.updated_at)}</p>
+         {open && row.created_by === actorId && <OmQueueAction id={row.id} />}
+        </li>;
+       })}
+       {!actionQueue.tasks.length && <li>Tiada tugasan dalam pilihan ini.</li>}
+      </ul>
+     </SectionCard>
+     <SectionCard title="Isu cawangan belum selesai">
+      <ul className="space-y-3 text-sm">
+       {rows.filter(row => row.qr_review_attempts > 0).map(row => <li key={row.id} className="border-b pb-3">
+        <Link href={branchHref(row.id)} className="font-medium underline">{row.code} · {row.qr_review_attempts} percubaan QR dalam semakan</Link>
+       </li>)}
+       {actionQueue.issues.map(row => {
+        const assignee = Array.isArray(row.assignee) ? row.assignee[0] : row.assignee;
+        return <li key={row.id} className="space-y-1 border-b pb-3 last:border-0">
+         <Link href={branchHref(row.branch_id)} className="font-medium underline">{branches.get(row.branch_id)} · {row.title}</Link>
+         <p className="text-muted-foreground">{row.report_number} · {row.priority} · {row.status}</p>
+         <p className="text-muted-foreground">{assignee?.full_name ?? names.get(row.assigned_to) ?? 'Belum ditugaskan'} · {time(row.updated_at)}</p>
+        </li>;
+       })}
+       {!actionQueue.issues.length && rows.every(row => row.qr_review_attempts === 0) && <li>Tiada isu dalam pilihan ini.</li>}
+      </ul>
+     </SectionCard>
+    </div>
+    {assignments?.length ? <SectionCard title="Tugaskan kerja kepada AM">
+     <OmAssignmentForm assignments={assignments} today={today} id={randomUUID()} />
+    </SectionCard> : null}
+   </section>}
+   {assignments && <section id="senarai-am" className="scroll-mt-24 space-y-3">
+    <h2 className="font-semibold">AM dan cawangan</h2>
+    <p className="text-sm text-muted-foreground">{managers.size} AM · {branches.size} cawangan unik</p>
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+     {[...regions].map(([id, name]) => {
+      const regional = assignments.filter(row => row.regionId === id);
+      const owners = new Map(regional.map(row => [row.managerId, row.managerName]));
+      const branchIds = new Set(regional.map(row => row.branchId));
+      const regionalRows = rows.filter(row => branchIds.has(row.id));
+      return <SectionCard key={id} title={name}
+       description={`${branchIds.size} cawangan · Jualan ${money(sum('recorded_sales', regionalRows))}`}>
+       {[...owners].map(([managerId, managerName]) => <details key={managerId} className="border-b py-2 text-sm last:border-0">
+        <summary className="cursor-pointer font-medium">{managerName}</summary>
+        <ul className="mt-2 space-y-1">
+         {regional.filter(row => row.managerId === managerId).map(row => (
+          <li key={row.branchId}><Link className="underline" href={branchHref(row.branchId)}>{row.branchCode} — {row.branchName}</Link></li>
+         ))}
+        </ul>
+       </details>)}
+      </SectionCard>;
+     })}
+    </div>
+   </section>}
+   <section id="prestasi-cawangan" className="scroll-mt-24 space-y-3">
     <h2 className="font-semibold">Ringkasan jualan — {data.from} hingga {data.to} (MYT)</h2>
     <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-4 text-sm md:grid-cols-4">
      <div><dt>Jualan direkod</dt><dd className="font-semibold">{money(sum('recorded_sales'))}</dd></div>
@@ -126,12 +228,36 @@ export function OmKioskOperationsDashboard({
      <div><dt>QR disahkan</dt><dd className="font-semibold">{money(sum('confirmed_qr'))}</dd></div>
     </dl>
     <p className="text-sm text-muted-foreground">
-     {data.rows.reduce((n, row) => n + row.qr_review_attempts, 0)} percubaan QR dalam semakan, tidak dikira sebagai kutipan.
+     {rows.reduce((n, row) => n + row.qr_review_attempts, 0)} percubaan QR dalam semakan, tidak dikira sebagai kutipan.
      Jualan direkod tidak semestinya sudah dikutip. Stok dan syif ialah keadaan semasa pada {time(data.generated_at)} MYT.
     </p>
-    {data.rows.length ? data.rows.map(row => <BranchDetails key={row.id} row={row} />) : (
+    {rows.length ? rows.map(row => <BranchDetails key={row.id} row={row} selected={selectedBranch === row.id} />) : (
      <p className="text-sm">Tiada cawangan aktif dalam pilihan ini.</p>
     )}
+    {selectedBranch && branchDetail === null && <p role="status" className="text-sm text-amber-700">Butiran jualan harian dan QR belum dapat dimuatkan.</p>}
+    {branchDetail && <div className="grid gap-3 xl:grid-cols-2">
+     <SectionCard title="Jualan harian">
+      <div className="overflow-x-auto">
+       <table className="w-full text-left text-sm">
+        <thead><tr><th>Tarikh MYT</th><th>Jualan</th><th>Tunai</th><th>QR</th><th>Transaksi</th></tr></thead>
+        <tbody>{branchDetail.sales.map(row => <tr key={row.summary_date} className="border-t">
+         <td className="py-2">{row.summary_date}</td><td>{money(row.total_sales)}</td>
+         <td>{money(row.total_cash)}</td><td>{money(row.total_qr)}</td><td>{row.transaction_count}</td>
+        </tr>)}</tbody>
+       </table>
+      </div>
+      {!branchDetail.sales.length && <p className="text-sm">Tiada rekod dalam tempoh ini.</p>}
+     </SectionCard>
+     <SectionCard title="Butiran semakan QR">
+      <ul className="space-y-2 text-sm">
+       {branchDetail.qr.map(row => <li key={row.id} className="border-b pb-2 last:border-0">
+        <p className="font-medium">{money(row.amount_rm)} · {row.status}</p>
+        <p className="text-muted-foreground">{time(row.created_at)} · {row.review_status ?? row.provider}</p>
+       </li>)}
+       {!branchDetail.qr.length && <li>Tiada percubaan dalam semakan bagi tempoh ini.</li>}
+      </ul>
+     </SectionCard>
+    </div>}
    </section>
   </ModuleLayout>
  );
