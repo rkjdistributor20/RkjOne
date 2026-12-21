@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const migration = readFileSync('supabase/migrations/20261221062105_om_am_supervision.sql', 'utf8');
+const migration = readFileSync('supabase/migrations/20261221063246_om_am_supervision.sql', 'utf8');
 const org = '10000000-0000-0000-0000-000000000001';
 const om = '20000000-0000-0000-0000-000000000001';
 const am = '20000000-0000-0000-0000-000000000002';
