@@ -7,6 +7,7 @@ import { mytDateTime } from '@/lib/myt';
 import { rankManagementBranches } from '@/lib/dashboard/management-branch-performance';
 import type { readManagementDashboard } from '@/lib/dashboard/management-data';
 import { ManagementFilters } from '@/components/dashboard/management-filters';
+import { BranchPosDetails, ClosedShiftDetailsButton } from '@/components/pos/operations-details';
 import styles from './management-dashboard.module.css';
 
 type Data = Awaited<ReturnType<typeof readManagementDashboard>>;
@@ -22,6 +23,7 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  const byBranch = new Map(data.branches.map(row=>[row.id,row]));
  const stock = new Map(data.stock.map(row=>[row.branch_id,row]));
  const qr = new Map(data.qr?.map(row=>[row.branch_id,row]));
+ const shifts = new Map(data.shifts?.map(row=>[row.id,row]));
  const nav = new Map(navigation.map(row=>[row.href,row.label]));
  const allowed = (href:string) => nav.has(href.split('?')[0]) || href.startsWith('/bookings/') && nav.has('/bookings');
  const { ranked, groups, overall } = rankManagementBranches(data.branches, data.regions, data.sales, data.managers);
@@ -163,14 +165,14 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
     <header className="border-b border-border/70 px-4 py-4 sm:px-5">
      <h2 id="management-branches" className="text-lg font-semibold">{owner?'Prestasi kiosk kumpulan':'Prestasi cawangan'}</h2>
      <p className="mt-0.5 text-xs text-muted-foreground">{data.range.from} – {data.range.to} MYT · {ranked.length} cawangan aktif</p>
-     <p className="mt-1 text-xs text-muted-foreground">Mengikut kawasan AM · Jualan tertinggi dahulu</p>
+     <p className="mt-1 text-xs text-muted-foreground">Mengikut kawasan AM · Jualan tertinggi dahulu · Status syif semasa</p>
     </header>
     <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-labelledby="management-branches">
-     <table className="w-full min-w-[39rem] text-left text-sm">
-      <thead className="bg-[#f6f1e6] text-[#54452e] dark:bg-muted dark:text-foreground"><tr>{['Kedudukan','Cawangan','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" aria-sort={label==='Jualan direkod'?'descending':undefined} className="px-3 py-3 text-xs font-semibold whitespace-nowrap md:px-4">{label}</th>)}</tr></thead>
+     <table className="w-full min-w-[49rem] text-left text-sm">
+      <thead className="bg-[#f6f1e6] text-[#54452e] dark:bg-muted dark:text-foreground"><tr>{['Kedudukan','Cawangan','Syif POS','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" aria-sort={label==='Jualan direkod'?'descending':undefined} className="px-3 py-3 text-xs font-semibold whitespace-nowrap md:px-4">{label}</th>)}</tr></thead>
       {groups.map(group=><tbody key={group.id??'unassigned'} className="divide-y divide-border/70">
        <tr className="border-t border-b border-amber-200/70 bg-amber-50/70 dark:border-border dark:bg-muted/55">
-        <th scope="rowgroup" colSpan={6} className="px-3 py-3 md:px-4">
+        <th scope="rowgroup" colSpan={7} className="px-3 py-3 md:px-4">
          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-semibold text-foreground">{group.name}</span>
           <span className="text-xs font-medium text-muted-foreground">{group.rows.length} cawangan</span>
@@ -181,9 +183,21 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
        </tr>
        {group.rows.map(({branch,sales,confirmed},index)=>{
         const q=qr.get(branch.id), s=stock.get(branch.id);
+        const status = shifts.get(branch.id), open = status?.opened[0], closed = status?.closed[0];
         return <tr key={branch.id} className="hover:bg-amber-50/50 dark:hover:bg-muted/45">
          <td className="px-3 py-3 text-center text-muted-foreground tabular-nums md:px-4">{sales===null?'—':index+1}</td>
-         <th scope="row" className="px-3 py-3.5 font-semibold md:px-4">{allowed('/reports')?<Link href={data.reportLink(branch.id)} className="hover:text-amber-800 hover:underline dark:hover:text-amber-300">{branch.branch_code} · {branch.branch_name}</Link>:`${branch.branch_code} · ${branch.branch_name}`}</th>
+         <th scope="row" className="px-3 py-3.5 font-semibold md:px-4">{allowed('/reports')?<Link href={data.reportLink(branch.id)} className="hover:text-amber-800 hover:underline dark:hover:text-amber-300">{branch.branch_code} · {branch.branch_name}</Link>:`${branch.branch_code} · ${branch.branch_name}`}
+          <div><BranchPosDetails branchId={branch.id} branchName={`${branch.branch_code} · ${branch.branch_name}`} /></div>
+         </th>
+         <td className="min-w-36 px-3 py-3 text-xs md:px-4">
+          {open ? <p className="font-semibold text-emerald-800 dark:text-emerald-300">Syif terbuka <span className="block font-normal text-muted-foreground">{open.shift_number}</span></p> :
+           closed ? <p className="font-semibold">Syif ditutup</p> :
+            <p className="text-muted-foreground">{status?'Tiada rekod syif':'Status belum tersedia'}</p>}
+          {closed?.closed_at && <>
+           <p className="text-muted-foreground">{open?'Tutup terakhir · ':''}{stamp(closed.closed_at)}</p>
+           <ClosedShiftDetailsButton branchId={branch.id} shiftId={closed.id} number={closed.shift_number} />
+          </>}
+         </td>
          <td className="px-3 py-3 font-medium tabular-nums whitespace-nowrap md:px-4">{salesValue(sales)}</td>
          <td className="px-3 py-3 tabular-nums whitespace-nowrap md:px-4">{salesValue(confirmed)}</td>
          <td className={`px-3 py-3 tabular-nums md:px-4 ${q?.blocked?'font-semibold text-destructive':''}`}>{q?.blocked??'—'}</td>

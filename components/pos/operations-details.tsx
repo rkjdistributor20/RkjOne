@@ -88,6 +88,16 @@ export function BranchPosDetails({ branchId, branchName }: { branchId: string; b
       <Button variant="outline" size="sm" onClick={refresh}>Muat semula</Button>
      </div>
      <section className="space-y-2">
+      <h3 className="font-semibold">Syif terbuka dan staf bertugas</h3>
+      {data.openShift ? <>
+       <p className="text-sm">{data.openShift.number} · Kaunter dibuka {stamp(data.openShift.openedAt)}</p>
+       <StaffTimes rows={data.openShift.staff} />
+      </> : <p className="text-sm">{data.shiftsAvailable ? 'Tiada syif operasi terbuka.' : 'Status syif tidak dapat disahkan.'}</p>}
+      {data.lastClosed && <Button variant="outline" size="sm" onClick={() => {
+       setClosed(data.lastClosed); setOpen(false);
+      }}>Lihat Penutupan {data.lastClosed.number}</Button>}
+     </section>
+     <section className="space-y-2">
       <h3 className="font-semibold">Stok semasa</h3>
       <p className="text-xs text-muted-foreground">Baki yang sudah disegerakkan ke pelayan. Kiraan staf belum diluluskan tidak termasuk.</p>
       {data.stock.status === 'no-kiosk' ? <p>Lokasi stok kiosk belum tersedia.</p>
@@ -99,20 +109,19 @@ export function BranchPosDetails({ branchId, branchName }: { branchId: string; b
          <StockQty value={row.quantity} unit={row.unit} item={row.item} />
        </li>)}</ul>}
      </section>
-     <section className="space-y-2">
-      <h3 className="font-semibold">Staf bertugas</h3>
-      {data.openShift ? <>
-       <p className="text-sm">{data.openShift.number} · Kaunter dibuka {stamp(data.openShift.openedAt)}</p>
-       <StaffTimes rows={data.openShift.staff} />
-      </> : <p className="text-sm">{data.shiftsAvailable ? 'Tiada syif operasi terbuka.' : 'Status syif tidak dapat disahkan.'}</p>}
-      {data.lastClosed && <Button variant="outline" size="sm" onClick={() => {
-        setClosed(data.lastClosed); setOpen(false);
-      }}>Lihat Penutupan {data.lastClosed.number}</Button>}
-     </section>
     </div>}
    </DialogContent>
   </Dialog>
   <ShiftReportDialog target={closed} onClose={() => setClosed(null)} />
+ </>;
+}
+
+export function ClosedShiftDetailsButton({ branchId, shiftId, number }: ShiftReportTarget & { number: string }) {
+ const [show, setShow] = useState(false);
+ return <>
+  <Button type="button" variant="link" size="sm" className="min-h-9 justify-start px-0 text-xs"
+   aria-label={`Lihat penutupan ${number}`} onClick={() => setShow(true)}>Lihat penutupan</Button>
+  {show && <ShiftReportDialog target={{ branchId, shiftId }} onClose={() => setShow(false)} />}
  </>;
 }
 
