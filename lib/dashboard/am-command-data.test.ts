@@ -63,7 +63,7 @@ it('limits payments and operational records to actual grants, and counts a share
    BEGIN;
    ${readFileSync('supabase/migrations/20261222072416_am_branch_command_center.sql','utf8')}
    ${readFileSync('supabase/migrations/20261222073721_am_report_payment_grant_lookup.sql','utf8')}
-   ${readFileSync('supabase/migrations/20261222075352_management_dashboard_qr_scope.sql','utf8')}
+   ${readFileSync('supabase/migrations/20261222080318_management_dashboard_qr_scope.sql','utf8')}
    COMMIT;
    SET ROLE authenticated;
   `);
