@@ -8,30 +8,32 @@
   overflow: hidden;
   border: 1px solid #715128;
   border-radius: 1.375rem;
-  background: #1d1812;
+  background: radial-gradient(ellipse at 91% 48%, #48331d 0%, #2d2216 31%, #1b1610 68%);
   box-shadow: 0 10px 24px -17px #3f260d;
 }
 
-.hero::before,
-.hero::after {
+.heroSeal {
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  content: '';
-  pointer-events: none;
+  top: 50%;
+  right: clamp(1.625rem, 8cqw, 8rem);
+  display: grid;
+  width: 13rem;
+  height: 13rem;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 1px solid #b48a4b65;
+  border-radius: 50%;
+  background: radial-gradient(circle, #e3af502a, transparent 74%);
+  box-shadow: 0 0 0 1.125rem #ae7e3720, 0 0 0 2.25rem #ae7e370e;
 }
 
-.hero::before {
-  background: url('/brand/management-toast.webp') right 54% / cover no-repeat;
-}
-
-.hero::after {
-  background: linear-gradient(90deg, #1b160ff5 6%, #1b160fe8 30%, #1b160f94 56%, #1b160f12 84%);
+.compactSeal {
+  display: none;
 }
 
 .heroContent {
   position: relative;
-  max-width: 40rem;
+  max-width: min(40rem, calc(100% - 17rem));
   padding: clamp(1.125rem, 3.5cqw, 2.5rem);
 }
 
@@ -174,9 +176,17 @@
   }
 }
 
-@container management (max-width: 32rem) {
-  .hero::after {
-    background: linear-gradient(90deg, #1b160ff9 6%, #1b160fee 48%, #1b160f91 100%);
+@container management (max-width: 39rem) {
+  .heroSeal {
+    display: none;
+  }
+
+  .compactSeal {
+    display: block;
+  }
+
+  .heroContent {
+    max-width: 100%;
   }
 }
 

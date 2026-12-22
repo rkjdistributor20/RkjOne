@@ -93,9 +93,12 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  </section>;
  return <ModuleLayout className={`min-w-0 ${styles.dashboard}`}>
   <header className={styles.hero}>
+   <div className={styles.heroSeal} aria-hidden="true">
+    <LegalEntityLogo size={144} />
+   </div>
    <div className={styles.heroContent}>
     <div className="flex items-center gap-2.5 text-xs font-semibold tracking-[0.16em] text-[#f4ce7a] uppercase">
-     <LegalEntityLogo size={35} /> {owner?'Pemilik Kumpulan':'Admin Utama'}
+     <LegalEntityLogo size={35} className={styles.compactSeal} /> {owner?'Pemilik Kumpulan':'Admin Utama'}
     </div>
     <h1 className="mt-3 text-[clamp(1.875rem,5vw,3.25rem)] leading-[1.03] font-semibold text-white">Pusat Kawalan</h1>
     <p className="mt-2 break-words text-sm text-[#e0d5bf]">{name}</p>
