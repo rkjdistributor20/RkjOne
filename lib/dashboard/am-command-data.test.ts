@@ -60,6 +60,7 @@ it('limits payments and operational records to actual grants, and counts a share
    INSERT INTO approval_requests SELECT id FROM branches;
    BEGIN;
    ${readFileSync('supabase/migrations/20261222072416_am_branch_command_center.sql','utf8')}
+   ${readFileSync('supabase/migrations/20261222073721_am_report_payment_grant_lookup.sql','utf8')}
    COMMIT;
    SET ROLE authenticated;
   `);
@@ -68,6 +69,7 @@ it('limits payments and operational records to actual grants, and counts a share
    expect((await db.query('SELECT active::int,blocked::int,hq::int FROM read_am_qr_position()')).rows)
     .toEqual([{active:1,blocked:2,hq:2}]);
    expect((await db.query("SELECT id FROM pos_online_payments WHERE id='outside'")).rows).toEqual([]);
+   expect((await db.query('SELECT count(*)::int AS n FROM pos_online_payments')).rows).toEqual([{n:4}]);
    for(const table of ['bookings','maintenance_reports','approval_requests']) {
     expect((await db.query(`SELECT count(*)::int AS n FROM ${table}`)).rows).toEqual([{n:1}]);
    }
