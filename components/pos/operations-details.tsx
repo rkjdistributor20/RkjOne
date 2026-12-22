@@ -121,7 +121,7 @@ export function ClosedShiftDetailsButton({ branchId, shiftId, number }: ShiftRep
  return <>
   <Button type="button" variant="link" size="sm" className="min-h-9 justify-start px-0 text-xs"
    aria-label={`Lihat penutupan ${number}`} onClick={() => setShow(true)}>Lihat penutupan</Button>
-  {show && <ShiftReportDialog target={{ branchId, shiftId }} onClose={() => setShow(false)} />}
+  <ShiftReportDialog target={show ? { branchId, shiftId } : null} onClose={() => setShow(false)} />
  </>;
 }
 
