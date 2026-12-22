@@ -59,7 +59,7 @@ it('limits payments and operational records to actual grants, and counts a share
    INSERT INTO maintenance_reports SELECT id FROM branches;
    INSERT INTO approval_requests SELECT id FROM branches;
    BEGIN;
-   ${readFileSync('supabase/migrations/20261222071243_am_branch_command_center.sql','utf8')}
+   ${readFileSync('supabase/migrations/20261222072416_am_branch_command_center.sql','utf8')}
    COMMIT;
    SET ROLE authenticated;
   `);
