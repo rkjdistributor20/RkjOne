@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useState } from 'react';
+import { managementView } from '@/lib/dashboard/management-view';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -150,7 +151,8 @@ function NavLinks({ onNavigate, showOmSupervision }: { onNavigate?: () => void; 
 
 function UserFooter({ onLogout }: { onLogout: () => void }) {
  const { profile, branch } = useAuthStore();
- const { t } = useLanguage();
+ const { t, locale } = useLanguage();
+ const owner = profile && managementView(profile.role,profile.metadata)==='owner';
 
  const initials = profile?.full_name
  ?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
@@ -177,7 +179,7 @@ function UserFooter({ onLogout }: { onLogout: () => void }) {
  {profile?.full_name}
  </p>
  <p className="truncate text-xs text-sidebar-foreground/60">
- {profile ? t(`role.${profile.role}` as TranslationKey) : ''}
+ {owner ? (locale==='en'?'Group Owner':'Pemilik Kumpulan') : profile ? t(`role.${profile.role}` as TranslationKey) : ''}
  </p>
  </div>
  <UserCircle2 className="h-4 w-4 shrink-0 text-sidebar-foreground/50" />

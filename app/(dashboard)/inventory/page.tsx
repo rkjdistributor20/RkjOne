@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { resolveScopedBranches } from '@/lib/auth/branch-scope';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminRole } from '@/lib/auth/permissions';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -47,5 +48,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
  }
 
  const { InventoryDashboard } = await import('@/components/inventory/inventory-dashboard');
- return <InventoryDashboard />;
+ const { branch } = await searchParams;
+ let initialBranchId: string | undefined;
+ if (isAdminRole(profile.role) && typeof branch === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(branch)) {
+  try {
+   initialBranchId = (await resolveScopedBranches(await createClient(),profile,branch)).branchId ?? undefined;
+  } catch {
+   redirect('/inventory');
+  }
+ }
+ return <InventoryDashboard key={initialBranchId ?? 'inventory'} initialBranchId={initialBranchId} />;
 }

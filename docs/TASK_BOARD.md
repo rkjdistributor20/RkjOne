@@ -362,3 +362,7 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 - Dashboard priorities, MYT sales filters and branch detail links use branch assignments. Existing POS, shift, stock, booking and approval workflows handle actions.
 - Production release requires tablet evidence and scoped access verification. Keep the preceding deployment and the four-policy rollback available.
 
+# Owner and Admin Utama dashboard
+
+- Group-owner metadata selects the Owner presentation. Admin and other super-admin profiles use the operational queue.
+- Branch financial rollups and existing workflow records remain the sources for the dashboard and its report links.

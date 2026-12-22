@@ -4,6 +4,7 @@ import { getCurrentProfile } from '@/lib/auth/session';
 import { isDatabaseEnumValue } from '@/lib/validation/database-enum';
 import type { Enums } from '@/types/database';
 import { resolveScopedBranches } from '@/lib/auth/branch-scope';
+import { isAdminRole } from '@/lib/auth/permissions';
 
 const APPROVAL_STATUSES = [
  'PENDING',
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
  `).eq('organization_id', profile.organization_id).order('created_at', { ascending: false }).limit(50);
 
  if (status) query = query.eq('status', status);
- if (branch && profile.role === 'AREA_MANAGER') {
+ if (branch && (profile.role === 'AREA_MANAGER' || isAdminRole(profile.role))) {
   try { await resolveScopedBranches(supabase,profile,branch); }
   catch { return NextResponse.json({error:'Cawangan di luar skop'},{status:403}); }
  }

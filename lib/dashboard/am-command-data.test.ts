@@ -43,7 +43,9 @@ it('limits payments and operational records to actual grants, and counts a share
    GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;
    GRANT USAGE ON SCHEMA auth TO authenticated;
    INSERT INTO profiles VALUES ('a','rkj','AREA_MANAGER','ACTIVE'),('b','rkj','AREA_MANAGER','ACTIVE'),
-    ('other','rkj','AREA_MANAGER','ACTIVE'),('om','rkj','OPERATION_MANAGER','ACTIVE');
+    ('other','rkj','AREA_MANAGER','ACTIVE'),('om','rkj','OPERATION_MANAGER','ACTIVE'),
+    ('owner','rkj','SUPER_ADMIN','ACTIVE'),('admin','rkj','ADMIN','ACTIVE'),('away','away','SUPER_ADMIN','ACTIVE'),
+    ('inactive','rkj','ADMIN','INACTIVE');
    INSERT INTO branches VALUES ('00000000-0000-0000-0000-000000000001','rkj','ACTIVE'),('00000000-0000-0000-0000-000000000002','rkj','ACTIVE');
    INSERT INTO profile_branch_access SELECT 'a',id FROM branches WHERE id::text LIKE '%1';
    INSERT INTO profile_branch_access SELECT 'b',id FROM branches WHERE id::text LIKE '%1';
@@ -61,6 +63,7 @@ it('limits payments and operational records to actual grants, and counts a share
    BEGIN;
    ${readFileSync('supabase/migrations/20261222072416_am_branch_command_center.sql','utf8')}
    ${readFileSync('supabase/migrations/20261222073721_am_report_payment_grant_lookup.sql','utf8')}
+   ${readFileSync('supabase/migrations/20261222075352_management_dashboard_qr_scope.sql','utf8')}
    COMMIT;
    SET ROLE authenticated;
   `);
@@ -76,6 +79,14 @@ it('limits payments and operational records to actual grants, and counts a share
   }
   await db.exec("SET app.uid='om'");
   expect((await db.query('SELECT * FROM read_am_qr_position()')).rows).toEqual([]);
+  expect((await db.query('SELECT * FROM read_management_qr_position()')).rows).toEqual([]);
   expect((await db.query("SELECT id FROM pos_online_payments WHERE id='outside'")).rows).toEqual([{id:'outside'}]);
+  for (const id of ['owner','admin','away','inactive']) {
+   await db.exec(`SET app.uid='${id}'`);
+   const inTenant = id==='owner' || id==='admin';
+   expect((await db.query('SELECT count(*)::int AS n FROM read_management_qr_position()')).rows)
+    .toEqual([{n:inTenant?2:0}]);
+   expect((await db.query('SELECT * FROM read_am_qr_position()')).rows).toEqual([]);
+  }
  } finally {await db.close();}
 },30_000);

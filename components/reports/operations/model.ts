@@ -124,11 +124,12 @@ function filterParams(filters: Filters) {
  return params;
 }
 
-export function workspaceUrl({ tab, filters, caseType }: WorkspaceSelection, legacy = false) {
+export function workspaceUrl({ tab, filters, caseType }: WorkspaceSelection, legacy = false, returnTo?: string | null) {
  const params = filterParams(filters);
  if (tab !== 'summary') params.set('tab', tab);
  if (caseType) params.set('case_type', caseType);
  if (legacy) params.set('mode', 'legacy');
+ if (returnTo) params.set('return_to', returnTo);
  return '/reports?' + params.toString();
 }
 

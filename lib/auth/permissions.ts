@@ -184,9 +184,14 @@ export function getVisibleNavGroups(
  permissions: Map<string, PermissionLevel>,
  profile?: LegalEntityScopedProfile | null) {
  const visible = getVisibleNavItems(role, permissions, profile);
+ const primary = ['/reports','/approvals'];
+ const headOffice = isAdminRole(role);
  return NAV_GROUP_ORDER.map((group) => ({...NAV_GROUP_LABELS[group],
  group,
- items: visible.filter((item) => item.group === group),
+ items: group==='command' && headOffice
+  ? [...visible.filter(item=>item.href==='/dashboard'),...visible.filter(item=>primary.includes(item.href)),
+     ...visible.filter(item=>item.group==='command' && item.href!=='/dashboard')]
+  : visible.filter(item=>item.group===group && (!headOffice || !primary.includes(item.href))),
  })).filter((group) => group.items.length > 0);
 }
 

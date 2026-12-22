@@ -1,6 +1,7 @@
 "use client";
 
 import { MYT_ZONE } from '@/lib/myt';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -75,7 +76,7 @@ function formatRequestDate(value: string) {
   });
 }
 
-export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId?:string} = {}) {
+export function ApprovalsDashboard({branch,requestId,returnTo}: {branch?:string;requestId?:string;returnTo?:string|null} = {}) {
   const [pending, setPending] = useState<ApprovalRequest[]>([]);
   const [resolved, setResolved] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,12 +183,13 @@ export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId
   return (
     <ModuleLayout>
       <ModuleHeader
-        title={ui("Kelulusan & Exception Center")}
+        title={ui("Kelulusan")}
         description={ui(
           "Semak permintaan mengikut SLA, bukti wajib dan pemilik tugas supaya operasi tidak tersekat.",
         )}
         icon={CheckSquare}
-        actions={
+        actions={<div className="flex flex-wrap items-center gap-2">
+          {returnTo && <Link href={returnTo} className="inline-flex min-h-10 items-center rounded-md border px-3 text-sm font-medium">Pusat Kawalan</Link>}
           <Button
             type="button"
             variant="outline"
@@ -200,11 +202,11 @@ export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId
             />
             {ui("Segar Semula")}
           </Button>
-        }
+        </div>}
         badges={
           loadError ? (
             <Badge variant="destructive">{ui("Data tidak lengkap")}</Badge>
-          ) : pending.length > 0 ? (
+          ) : loading ? null : pending.length > 0 ? (
             <Badge variant="destructive">
               {pending.length} {ui("menunggu tindakan")}
             </Badge>
@@ -213,6 +215,10 @@ export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId
           )
         }
       />
+      {(branch || requestId) && <p className="text-sm text-muted-foreground">
+        {requestId ? 'Paparan permintaan dipilih.' : 'Paparan cawangan dipilih.'}{' '}
+        <Link className="font-medium underline" href={returnTo?`/approvals?${new URLSearchParams({return_to:returnTo})}`:'/approvals'}>Lihat semua kelulusan</Link>
+      </p>}
 
       {loading ? (
         <ModuleLoading rows={1} />
@@ -224,7 +230,7 @@ export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId
               <Button onClick={() => void loadData()}>{ui("Cuba lagi")}</Button>
             </div>
           )}
-          <KpiGrid cols={4}>
+          {!loadError && <KpiGrid cols={4}>
             <KpiCard
               title={ui("Menunggu")}
               value={summary.total}
@@ -255,12 +261,12 @@ export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId
                 summary.stock + summary.cashRisk > 0 ? "danger" : "success"
               }
             />
-          </KpiGrid>
+          </KpiGrid>}
 
           <TabsList className={moduleTabsListClass}>
             <TabsTrigger value="pending" className={moduleTabsTriggerClass}>
               <Clock className="h-4 w-4" />
-              {ui("Menunggu")} ({pending.length})
+              {ui("Menunggu")}{!loadError && ` (${pending.length})`}
             </TabsTrigger>
             <TabsTrigger value="history" className={moduleTabsTriggerClass}>
               <CheckCircle className="h-4 w-4" /> {ui("Sejarah")}

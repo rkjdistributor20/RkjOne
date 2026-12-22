@@ -739,3 +739,7 @@ tablet activation, or settlement. Unknown counts remain null.
 - `GET /api/approvals` accepts optional `branch` and `request` UUIDs alongside `status`.
 - `read_am_qr_position()` returns active, blocking and HQ review counts per granted active branch for an authenticated AM.
 
+# Management dashboard reads
+
+- `read_management_qr_position()` returns aggregate QR counts for active HQ profiles within their tenant. AM reads continue to require branch grants. The existing AM RPC name remains available.
+- Reports and approvals accept a validated dashboard return URL containing the HQ area, branch and period filters.

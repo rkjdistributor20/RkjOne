@@ -479,3 +479,8 @@ Current review findings to fix before UI/external integration:
 - Verify tablet portrait and landscape, MYT periods, branch links, missing source data and action ordering.
 - Verify the QR overview against existing checkout and shift-close guard tests without creating payments.
 
+# Management dashboard
+
+- Compare an active `SUPER_ADMIN` with and without group-owner metadata. Verify that presentation varies and signed-in scope is unchanged.
+- Verify the monthly MYT summary, branch uniqueness, scoped drill-down, dashboard return filters, pending approvals and unread notifications.
+- Verify desktop and tablet layout, separate unavailable and empty data states, and no out-of-tenant QR rows.

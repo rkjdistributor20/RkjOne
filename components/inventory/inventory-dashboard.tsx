@@ -74,7 +74,7 @@ import {
  moduleTabsTriggerClass,
 } from '@/components/shared/module-ui';
 
-export function InventoryDashboard() {
+export function InventoryDashboard({ initialBranchId }: { initialBranchId?: string } = {}) {
  const profile = useAuthStore((s) => s.profile);
  const showBranchPicker = profile ? needsBranchPicker(profile) : false;
  const isStaff = profile ? isStaffRole(profile.role) : false;
@@ -85,7 +85,7 @@ export function InventoryDashboard() {
  const [locationType, setLocationType] = useState<LocationType | 'ALL'>('BRANCH_KIOSK');
  const [locations, setLocations] = useState<InventoryLocation[]>([]);
  const [selectedLocationId, setSelectedLocationId] = useState<string>('');
- const [selectedBranchId, setSelectedBranchId] = useState(profile?.branch_id ?? '');
+ const [selectedBranchId, setSelectedBranchId] = useState(initialBranchId ?? profile?.branch_id ?? '');
  const [stockItems, setStockItems] = useState<StockItemOption[]>([]);
  const [balances, setBalances] = useState<InventoryBalanceRow[]>([]);
  const [movements, setMovements] = useState<StockMovementRow[]>([]);
@@ -98,7 +98,7 @@ export function InventoryDashboard() {
 
  const branchId = showBranchPicker
  ? selectedBranchId || undefined
- : profile?.branch_id ?? undefined;
+ : initialBranchId ?? profile?.branch_id ?? undefined;
 
  const effectiveLocationFilter = kioskOnlyScope
  ? ('BRANCH_KIOSK' as LocationType)

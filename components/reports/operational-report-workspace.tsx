@@ -29,11 +29,12 @@ const panels = {
 };
 
 export function OperationalReportWorkspace({
- initial, today, scope,
+ initial, today, scope, returnTo,
 }: {
  initial: WorkspaceSelection;
  today: string;
  scope: 'owner' | 'admin' | 'area';
+ returnTo?: string | null;
 }) {
  const isArea = scope === 'area';
  const [selection, setSelection] = useState(initial);
@@ -62,7 +63,7 @@ export function OperationalReportWorkspace({
 
  function save(next: WorkspaceSelection) {
   setSelection(next);
-  window.history.replaceState(null, '', workspaceUrl(next));
+  window.history.replaceState(null, '', workspaceUrl(next,false,returnTo));
  }
 
  function changeFilters(changes: Partial<Filters>, caseType = selection.caseType) {
@@ -141,10 +142,12 @@ export function OperationalReportWorkspace({
     ? 'Jualan, kutipan dan susulan bagi cawangan dalam jagaan anda.'
     : 'Jualan, kutipan dan susulan merentas cawangan dalam skop organisasi anda.'}
    badges={<span className="rounded-md border bg-background px-2 py-1 text-xs font-medium">{title}</span>}
-   actions={<Link href={workspaceUrl(selection, true)} prefetch={false}
+   actions={<div className="flex flex-wrap gap-2">
+    {returnTo && <Link href={returnTo} className="inline-flex min-h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium"><ArrowLeft className="h-4 w-4" /> Pusat Kawalan</Link>}
+    <Link href={workspaceUrl(selection,true,returnTo)} prefetch={false}
     className="rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
     Laporan lain & inventori
-   </Link>}
+   </Link></div>}
   />
   <FilterBar filters={selection.filters} today={today} catalog={drills[0]?.catalog ?? data?.filters} canFilterAm={!isArea}
    change={changeFilters} reset={resetFilters} refresh={refresh} resetDates={resetDates} locked={Boolean(drill)} />

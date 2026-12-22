@@ -18,7 +18,7 @@ import {
  Zap,
  UserRound,
 } from 'lucide-react';
-import { getCurrentProfile } from '@/lib/auth/session';
+import { getCurrentProfile, getRolePermissions } from '@/lib/auth/session';
 import { resolveScopedBranches } from '@/lib/auth/branch-scope';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
 import {
@@ -44,11 +44,13 @@ import {
 import { PosOverviewPanel } from '@/components/dashboard/pos-overview-panel';
 import { AreaManagerDashboard } from '@/components/dashboard/area-manager-dashboard';
 import {
- OwnerGroupDashboard,
  OwnerGroupOperations,
  OwnerGroupOperationsFallback,
 } from '@/components/dashboard/owner-group-dashboard';
-import { isOwnerDashboardRole } from '@/lib/dashboard/owner-company-structure';
+import { managementView } from '@/lib/dashboard/management-view';
+import { readManagementDashboard } from '@/lib/dashboard/management-data';
+import { ManagementDashboard } from '@/components/dashboard/management-dashboard';
+import { buildPermissionMap, getVisibleNavItems } from '@/lib/auth/permissions';
 import { getCompanyHrDashboard } from '@/lib/hr/company-hr';
 import {
  DashboardHero,
@@ -523,24 +525,20 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  </ModuleLayout>);
  }
 
+ const management = managementView(profile.role,profile.metadata);
+ if (management) {
+  const query = await searchParams ?? {};
+  const [data, permissions] = await Promise.all([
+   readManagementDashboard(supabase,profile.organization_id,profile.id,query),
+   getRolePermissions(profile.organization_id,profile.role),
+  ]);
+  const navigation = getVisibleNavItems(profile.role,buildPermissionMap(permissions),profile);
+  return <ManagementDashboard mode={management} name={profile.full_name} data={data} navigation={navigation}
+   operations={management==='owner' && <Suspense fallback={<OwnerGroupOperationsFallback />}>
+    <OwnerOperationsPanels orgId={profile.organization_id} branchIds={scope.branchIds} stats={null} />
+   </Suspense>} />;
+ }
  const stats = await getDashboardStats(profile.organization_id, scope.branchIds);
-
- if (isOwnerDashboardRole(profile.role)) {
- return (
- <OwnerGroupDashboard
- profileName={profile.full_name ?? 'Owner'}
- stats={stats}
- operations={
- <Suspense fallback={<OwnerGroupOperationsFallback />}>
- <OwnerOperationsPanels
- orgId={profile.organization_id}
- branchIds={scope.branchIds}
- stats={stats}
- />
- </Suspense>
- }
- />);
- }
 
  const statsUnavailable = stats === null;
  const workflow = getRoleWorkflow({ role: profile.role, legalEntityCode });
