@@ -39,7 +39,7 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  if(data.selected) approvalParams.set('branch',data.selected);
  const summaries = [
   {label:'Jualan direkod',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.sales):'Tiada rekod'},
-  {label:'Kutipan disahkan',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.confirmed):'Tiada rekod'},
+  {label:'Kutipan disahkan',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.confirmed):'Tiada rekod',note:'Tunai bersih POS dan QR disahkan'},
   {label:'Bayaran dalam semakan',value:qrTotal===undefined?'Belum tersedia':String(qrTotal),note:'Bilangan bayaran untuk semakan HQ'},
   {label:'Stok kritikal',value:criticalKnown?String(stockTotal):'Belum lengkap',note:'Item dengan baki direkod'},
  ];
@@ -57,7 +57,7 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
     <LegalEntityLogo size={40} />
     <div className="min-w-0">
      <p className="text-xs font-semibold text-[#f5d578]">{owner?'Pemilik Kumpulan':'Admin Utama'}</p>
-     <h1 className="text-xl font-semibold tracking-tight">Pusat Kawalan</h1>
+     <h1 className="text-xl font-semibold tracking-tight text-white">Pusat Kawalan</h1>
      <p className="break-words text-xs text-stone-300">{name}</p>
     </div>
    </div>
