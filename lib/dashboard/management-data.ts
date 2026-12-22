@@ -4,8 +4,9 @@ import { readMytPosRollups } from '@/lib/pos/myt-rollups';
 import { fetchKioskOverviewForBranches } from '@/lib/inventory/kiosk-overview-data';
 import type { OmDashboardQuery } from '@/lib/dashboard/om-kiosk-dashboard';
 import type { AmQr } from '@/lib/dashboard/am-command-data';
+import type { ManagementBranch } from '@/lib/dashboard/management-branch-performance';
 
-type Branch = { id:string; branch_code:string; branch_name:string; region_id:string|null };
+type AmBranchGrant = { branch_id: string; profile: { full_name: string } };
 export type ManagementAction = {
  id:string; title:string; branchId:string|null; status:string; owner:string;
  updated:string; due?:string; href:string; kind:'approval'|'task'|'issue'|'qr'|'stock'; rank:number;
@@ -17,7 +18,7 @@ export async function readManagementDashboard(client: SupabaseClient, orgId:stri
   client.from('branches').select('id,branch_code,branch_name,region_id').eq('organization_id',orgId).eq('status','ACTIVE').order('branch_code'),
   client.from('regions').select('id,name').eq('organization_id',orgId).order('name'),
  ]);
- const options = (branchResult.data ?? []) as Branch[];
+ const options = (branchResult.data ?? []) as ManagementBranch[];
  const regions = (regionResult.data ?? []) as {id:string;name:string}[];
  const region = typeof query.hq_region === 'string' && regions.some(row => row.id === query.hq_region) ? query.hq_region : '';
  const regionOptions = options.filter(row => !region || row.region_id === region);
@@ -38,7 +39,7 @@ export async function readManagementDashboard(client: SupabaseClient, orgId:stri
   .eq('organization_id',orgId).in('status',['PENDING','CONFIRMED']).lte('scheduled_date',range.to).order('scheduled_date').limit(40);
  const issueQuery = client.from('maintenance_reports').select('id,branch_id,title,assigned_to,status,priority,updated_at,preferred_visit_date')
   .eq('organization_id',orgId).not('status','in','(RESOLVED,CANCELLED)').order('updated_at',{ascending:false}).limit(80);
- const [sales, qr, stock, approvals, tasks, issues, notices] = await Promise.all([
+ const [sales, qr, stock, approvals, tasks, issues, notices, managers] = await Promise.all([
   ids.length ? readMytPosRollups(client,orgId,ids,range.from,range.to) : {data:[],error:null},
   client.rpc('read_management_qr_position'),
   fetchKioskOverviewForBranches(client,orgId,ids),
@@ -47,6 +48,10 @@ export async function readManagementDashboard(client: SupabaseClient, orgId:stri
   requestedScope || invalid ? issueQuery.in('branch_id',scopedIds) : issueQuery,
   client.from('notifications').select('id,title,link,created_at').eq('organization_id',orgId)
    .eq('recipient_id',actor).eq('is_read',false).order('created_at',{ascending:false}).limit(10),
+  ids.length ? client.from('profile_branch_access')
+   .select('branch_id,profile:profiles!profile_branch_access_profile_id_fkey!inner(full_name)')
+   .in('branch_id',ids).eq('profile.organization_id',orgId).eq('profile.status','ACTIVE').eq('profile.role','AREA_MANAGER')
+   .returns<AmBranchGrant[]>() : {data:[],error:null},
  ]);
  const actors=[...new Set([...(approvals.data??[]),...(tasks.data??[]),...(issues.data??[])].flatMap(row => row.assigned_to ? [row.assigned_to as string] : []))];
  const people = actors.length ? await client.from('profiles').select('id,full_name').eq('organization_id',orgId).in('id',actors) : {data:[],error:null};
@@ -86,11 +91,13 @@ export async function readManagementDashboard(client: SupabaseClient, orgId:stri
  queue.sort((a,b)=>a.rank-b.rank || (a.due??'9999').localeCompare(b.due??'9999') || a.updated.localeCompare(b.updated));
  return {range,region,selected,invalid,dashboardUrl,checkedAt,options,regions,branches,queue,reportLink,
   sales:sales.error?null:sales.data??[],qr:qrRows,stock:stock.branches,
+  managers:managers.error?null:(managers.data??[]).map(row=>({branch_id:row.branch_id,name:row.profile.full_name})),
   notices:notices.error?null:notices.data??[],
   failures:[
    branchResult.error && 'Cawangan',regionResult.error && 'Kawasan',sales.error && 'Jualan',qr.error && 'QR',
    ids.some(id=>!stock.branches.some(row=>row.branch_id===id && row.verified!==null)) && 'Stok',
    approvals.error && 'Kelulusan',tasks.error && 'Tugasan',issues.error && 'Isu',people.error&&'Pemilik tindakan',
+   managers.error && 'Pengurus kawasan',
   ].filter(Boolean) as string[],
  };
 }

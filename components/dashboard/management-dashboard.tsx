@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ModuleLayout, SecondarySection, formatRM } from '@/components/shared/module-ui';
 import { LegalEntityLogo } from '@/components/brand/legal-entity-logo';
 import { mytDateTime } from '@/lib/myt';
+import { rankManagementBranches } from '@/lib/dashboard/management-branch-performance';
 import type { readManagementDashboard } from '@/lib/dashboard/management-data';
 import { ManagementFilters } from '@/components/dashboard/management-filters';
 import styles from './management-dashboard.module.css';
@@ -23,15 +24,9 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  const qr = new Map(data.qr?.map(row=>[row.branch_id,row]));
  const nav = new Map(navigation.map(row=>[row.href,row.label]));
  const allowed = (href:string) => nav.has(href.split('?')[0]) || href.startsWith('/bookings/') && nav.has('/bookings');
- const totals = new Map<string,{sales:number;confirmed:number;transactions:number}>();
- for(const row of data.sales??[]) {
-  const sum = totals.get(row.branch_id) ?? {sales:0,confirmed:0,transactions:0};
-  sum.sales += Number(row.total_sales);
-  sum.confirmed += Number(row.total_cash)+Number(row.total_qr);
-  sum.transactions += Number(row.transaction_count);
-  totals.set(row.branch_id,sum);
- }
- const total = [...totals.values()].reduce((sum,row)=>({sales:sum.sales+row.sales,confirmed:sum.confirmed+row.confirmed}),{sales:0,confirmed:0});
+ const { ranked, groups, overall } = rankManagementBranches(data.branches, data.regions, data.sales, data.managers);
+ const salesState = data.sales===null?'Belum tersedia':'Tiada rekod';
+ const salesValue = (value:number|null) => value === null ? salesState : formatRM(value);
  const qrTotal = data.qr?.reduce((sum,row)=>sum+Number(row.hq),0);
  const criticalKnown = data.branches.every(row=>stock.has(row.id) && stock.get(row.id)?.verified!==null);
  const stockTotal = data.stock.reduce((sum,row)=>sum+(row.verified?.critical??0),0);
@@ -41,15 +36,13 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  const approvalParams = new URLSearchParams({return_to:data.dashboardUrl});
  if(data.selected) approvalParams.set('branch',data.selected);
  const summaries = [
-  {label:'Jualan direkod',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.sales):'Tiada rekod',icon:ShoppingBag,tone:'gold'},
-  {label:'Kutipan disahkan',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.confirmed):'Tiada rekod',note:'Tunai bersih POS dan QR disahkan',icon:Banknote,tone:'green'},
+  {label:'Jualan direkod',value:salesValue(overall?.sales ?? null),icon:ShoppingBag,tone:'gold'},
+  {label:'Kutipan disahkan',value:salesValue(overall?.confirmed ?? null),note:'Tunai bersih POS dan QR disahkan',icon:Banknote,tone:'green'},
   {label:'Bayaran dalam semakan',value:qrTotal===undefined?'Belum tersedia':String(qrTotal),note:'Semakan HQ',icon:ReceiptText,tone:'amber'},
   {label:'Stok kritikal',value:criticalKnown?String(stockTotal):'Belum lengkap',note:'Item dengan baki direkod',icon:Package,tone:'rose'},
  ];
- const leadingBranches = [...totals.entries()]
-  .filter(([id,value])=>byBranch.has(id) && value.sales>0)
-  .sort(([,a],[,b])=>b.sales-a.sales).slice(0,4);
- const topSales = leadingBranches[0]?.[1].sales ?? 0;
+ const leadingBranches = ranked.filter(row=>row.sales!==null && row.sales>0).slice(0,4);
+ const topSales = leadingBranches[0]?.sales ?? 0;
  const selectedBranch = data.selected ? byBranch.get(data.selected) : null;
  const selectedRegion = data.regions.find(row=>row.id===data.region);
  const scopeLabel = selectedBranch?.branch_code ?? selectedRegion?.name ?? 'Semua cawangan';
@@ -77,15 +70,14 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
   </header>
   <div className="space-y-3.5 px-5 py-4">
    {leadingBranches.length===0 && <p className="text-sm text-muted-foreground">{data.sales===null?'Jualan belum tersedia.':'Tiada jualan positif dalam pilihan ini.'}</p>}
-   {leadingBranches.map(([id,value])=>{
-    const branch=byBranch.get(id)!;
-    return <div key={id} className="space-y-1.5">
+   {leadingBranches.map(({branch,sales})=>{
+    return <div key={branch.id} className="space-y-1.5">
      <div className="flex flex-wrap justify-between gap-x-2 text-xs">
-      {allowed('/reports') ? <Link href={data.reportLink(id)} className="max-w-full truncate font-semibold hover:underline" title={branch.branch_name}>{branch.branch_code} · {branch.branch_name}</Link> : <span className="font-semibold">{branch.branch_code} · {branch.branch_name}</span>}
-      <span className="whitespace-nowrap font-semibold tabular-nums">{formatRM(value.sales)}</span>
+      {allowed('/reports') ? <Link href={data.reportLink(branch.id)} className="max-w-full truncate font-semibold hover:underline" title={branch.branch_name}>{branch.branch_code} · {branch.branch_name}</Link> : <span className="font-semibold">{branch.branch_code} · {branch.branch_name}</span>}
+      <span className="whitespace-nowrap font-semibold tabular-nums">{salesValue(sales)}</span>
      </div>
      <div className="h-1.5 overflow-hidden rounded-full bg-stone-100 dark:bg-muted" aria-hidden>
-      <div className="h-full rounded-full bg-linear-to-r from-[#b67a13] to-[#e7b94e]" style={{width:`${value.sales/topSales*100}%`}} />
+      <div className="h-full rounded-full bg-linear-to-r from-[#b67a13] to-[#e7b94e]" style={{width:`${(sales??0)/topSales*100}%`}} />
      </div>
     </div>;
    })}
@@ -170,21 +162,35 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
    <section id="prestasi-cawangan" className={`scroll-mt-24 ${panel}`} aria-labelledby="management-branches">
     <header className="border-b border-border/70 px-4 py-4 sm:px-5">
      <h2 id="management-branches" className="text-lg font-semibold">{owner?'Prestasi kiosk kumpulan':'Prestasi cawangan'}</h2>
-     <p className="mt-0.5 text-xs text-muted-foreground">{data.range.from} – {data.range.to} MYT · {data.branches.length} cawangan aktif</p>
+     <p className="mt-0.5 text-xs text-muted-foreground">{data.range.from} – {data.range.to} MYT · {ranked.length} cawangan aktif</p>
+     <p className="mt-1 text-xs text-muted-foreground">Mengikut kawasan AM · Jualan tertinggi dahulu</p>
     </header>
     <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-labelledby="management-branches">
      <table className="w-full min-w-[39rem] text-left text-sm">
-      <thead className="bg-[#f6f1e6] text-[#54452e] dark:bg-muted dark:text-foreground"><tr>{['Cawangan','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" className="px-4 py-3 text-xs font-semibold whitespace-nowrap sm:px-5">{label}</th>)}</tr></thead>
-      <tbody className="divide-y divide-border/70">{data.branches.map(row=>{
-       const m=totals.get(row.id), q=qr.get(row.id), s=stock.get(row.id);
-       return <tr key={row.id} className="even:bg-muted/20 hover:bg-amber-50/50 dark:hover:bg-muted/45">
-        <th scope="row" className="px-4 py-3.5 font-semibold sm:px-5">{allowed('/reports')?<Link href={data.reportLink(row.id)} className="hover:text-amber-800 hover:underline dark:hover:text-amber-300">{row.branch_code} · {row.branch_name}</Link>:`${row.branch_code} · ${row.branch_name}`}</th>
-        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{m?formatRM(m.sales):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
-        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{m?formatRM(m.confirmed):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
-        <td className={`px-4 py-3 tabular-nums sm:px-5 ${q?.blocked?'font-semibold text-destructive':''}`}>{q?.blocked??'—'}</td>
-        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{s?.verified?.critical??(s && !s.has_location && s.verified!==null?'Tiada lokasi':'—')}</td>
-       </tr>;
-      })}</tbody>
+      <thead className="bg-[#f6f1e6] text-[#54452e] dark:bg-muted dark:text-foreground"><tr>{['Kedudukan','Cawangan','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" aria-sort={label==='Jualan direkod'?'descending':undefined} className="px-3 py-3 text-xs font-semibold whitespace-nowrap md:px-4">{label}</th>)}</tr></thead>
+      {groups.map(group=><tbody key={group.id??'unassigned'} className="divide-y divide-border/70">
+       <tr className="border-t border-b border-amber-200/70 bg-amber-50/70 dark:border-border dark:bg-muted/55">
+        <th scope="rowgroup" colSpan={6} className="px-3 py-3 md:px-4">
+         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-semibold text-foreground">{group.name}</span>
+          <span className="text-xs font-medium text-muted-foreground">{group.rows.length} cawangan</span>
+          <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">Jumlah jualan · {salesValue(group.sales)}</span>
+         </div>
+         <div className="mt-1 text-xs font-normal text-muted-foreground">AM: {group.managers===null?'Belum tersedia':group.managers.join(' · ') || 'Belum ditetapkan'}</div>
+        </th>
+       </tr>
+       {group.rows.map(({branch,sales,confirmed},index)=>{
+        const q=qr.get(branch.id), s=stock.get(branch.id);
+        return <tr key={branch.id} className="hover:bg-amber-50/50 dark:hover:bg-muted/45">
+         <td className="px-3 py-3 text-center text-muted-foreground tabular-nums md:px-4">{sales===null?'—':index+1}</td>
+         <th scope="row" className="px-3 py-3.5 font-semibold md:px-4">{allowed('/reports')?<Link href={data.reportLink(branch.id)} className="hover:text-amber-800 hover:underline dark:hover:text-amber-300">{branch.branch_code} · {branch.branch_name}</Link>:`${branch.branch_code} · ${branch.branch_name}`}</th>
+         <td className="px-3 py-3 font-medium tabular-nums whitespace-nowrap md:px-4">{salesValue(sales)}</td>
+         <td className="px-3 py-3 tabular-nums whitespace-nowrap md:px-4">{salesValue(confirmed)}</td>
+         <td className={`px-3 py-3 tabular-nums md:px-4 ${q?.blocked?'font-semibold text-destructive':''}`}>{q?.blocked??'—'}</td>
+         <td className="px-3 py-3 tabular-nums whitespace-nowrap md:px-4">{s?.verified?.critical??(s && !s.has_location && s.verified!==null?'Tiada lokasi':'—')}</td>
+        </tr>;
+       })}
+      </tbody>)}
      </table>
      {data.branches.length===0 && <p className="p-2 text-sm">Tiada cawangan aktif dalam pilihan ini.</p>}
     </div>
