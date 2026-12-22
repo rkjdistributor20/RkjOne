@@ -4,13 +4,13 @@ import { useState } from 'react';
 import type { readManagementDashboard } from '@/lib/dashboard/management-data';
 
 type Data = Awaited<ReturnType<typeof readManagementDashboard>>;
-const field = 'h-10 min-w-0 w-full rounded-md border bg-background px-2 text-sm';
+const field = 'h-11 min-w-0 w-full rounded-lg border border-stone-200/90 bg-background px-2.5 text-sm dark:border-border';
 
 export function ManagementFilters({ data }: { data:Pick<Data,'region'|'selected'|'regions'|'options'|'range'> }) {
  const [region,setRegion]=useState(data.region);
  const [branch,setBranch]=useState(data.selected);
  const options=data.options.filter(row=>!region || row.region_id===region);
- return <form action="/dashboard" method="get" className="grid min-w-0 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)_auto] sm:items-end">
+ return <form action="/dashboard" method="get" className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 rounded-2xl border border-stone-200/80 bg-card p-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)_auto] sm:items-end dark:border-border">
   <label className="min-w-0 space-y-1 text-sm"><span>Kawasan</span>
    <select name="hq_region" className={field} value={region} onChange={event=>{
     const next=event.target.value;
@@ -32,6 +32,6 @@ export function ManagementFilters({ data }: { data:Pick<Data,'region'|'selected'
     <option value="today">Hari ini</option><option value="week">Minggu ini</option><option value="month">Bulan ini</option>
    </select>
   </label>
-  <button className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Tapis</button>
+  <button className="h-11 self-end rounded-lg border border-[#d9b77c] bg-[#fbf2df] px-4 text-sm font-semibold text-[#463015] transition-colors hover:bg-[#f5e3bc]">Tapis</button>
  </form>;
 }

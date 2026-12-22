@@ -1,16 +1,18 @@
 import Link from 'next/link';
-import { ArrowUpRight, Bell, CheckSquare, CircleAlert, ClipboardList, Package, ReceiptText, Wrench } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Banknote, BarChart3, Bell, CheckSquare, CircleAlert, ClipboardList, Clock3, MapPin, Package, ReceiptText, ShoppingBag, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ModuleLayout, SectionCard, SecondarySection, formatRM } from '@/components/shared/module-ui';
+import { ModuleLayout, SecondarySection, formatRM } from '@/components/shared/module-ui';
 import { LegalEntityLogo } from '@/components/brand/legal-entity-logo';
 import { mytDateTime } from '@/lib/myt';
 import type { readManagementDashboard } from '@/lib/dashboard/management-data';
 import { ManagementFilters } from '@/components/dashboard/management-filters';
+import styles from './management-dashboard.module.css';
 
 type Data = Awaited<ReturnType<typeof readManagementDashboard>>;
 const actionIcons = {approval:CheckSquare,task:ClipboardList,issue:Wrench,qr:CircleAlert,stock:Package};
-const link = 'inline-flex min-h-10 items-center gap-1 rounded-md px-1 text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline';
+const link = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline';
 const stamp = (value:string) => `${mytDateTime(value)} MYT`;
+const panel = 'min-w-0 overflow-hidden rounded-2xl border border-stone-200/80 bg-card shadow-[0_3px_16px_rgba(39,31,15,0.04)] dark:border-border';
 
 export function ManagementDashboard({ mode, name, data, navigation, operations }: {
  mode:'owner'|'admin'; name:string; data:Data; navigation:{href:string;label:string}[]; operations?:ReactNode;
@@ -38,37 +40,77 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  const approvalParams = new URLSearchParams({return_to:data.dashboardUrl});
  if(data.selected) approvalParams.set('branch',data.selected);
  const summaries = [
-  {label:'Jualan direkod',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.sales):'Tiada rekod'},
-  {label:'Kutipan disahkan',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.confirmed):'Tiada rekod',note:'Tunai bersih POS dan QR disahkan'},
-  {label:'Bayaran dalam semakan',value:qrTotal===undefined?'Belum tersedia':String(qrTotal),note:'Bilangan bayaran untuk semakan HQ'},
-  {label:'Stok kritikal',value:criticalKnown?String(stockTotal):'Belum lengkap',note:'Item dengan baki direkod'},
+  {label:'Jualan direkod',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.sales):'Tiada rekod',icon:ShoppingBag,tone:'gold'},
+  {label:'Kutipan disahkan',value:data.sales===null?'Belum tersedia':totals.size?formatRM(total.confirmed):'Tiada rekod',note:'Tunai bersih POS dan QR disahkan',icon:Banknote,tone:'green'},
+  {label:'Bayaran dalam semakan',value:qrTotal===undefined?'Belum tersedia':String(qrTotal),note:'Semakan HQ',icon:ReceiptText,tone:'amber'},
+  {label:'Stok kritikal',value:criticalKnown?String(stockTotal):'Belum lengkap',note:'Item dengan baki direkod',icon:Package,tone:'rose'},
  ];
- const notifications = <SectionCard title="Notifikasi anda" description="Notifikasi belum dibaca untuk akaun ini">
-  {notices===undefined ? <p className="text-sm">Notifikasi belum tersedia. <a className={link} href={data.dashboardUrl}>Cuba lagi</a></p> :
-   notices.length===0 ? <p className="text-sm text-muted-foreground">Tiada notifikasi belum dibaca.</p> :
-   <ul className="divide-y">{notices.map(item=><li key={item.id} className="flex flex-wrap items-center gap-x-2 py-2 text-sm">
-    <Bell className="h-4 w-4" aria-hidden />{item.link && allowed(item.link)?<Link className={link} href={item.link}>{item.title}</Link>:<span>{item.title}</span>}
-    <span className="text-xs text-muted-foreground">{stamp(item.created_at)}</span>
-   </li>)}</ul>}
- </SectionCard>;
- return <ModuleLayout className="min-w-0">
-  <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5a812]/50 bg-[#201b10] px-4 py-3 text-white sm:px-6">
-   <div className="flex min-w-0 items-center gap-3">
-    <LegalEntityLogo size={40} />
-    <div className="min-w-0">
-     <p className="text-xs font-semibold text-[#f5d578]">{owner?'Pemilik Kumpulan':'Admin Utama'}</p>
-     <h1 className="text-xl font-semibold tracking-tight text-white">Pusat Kawalan</h1>
-     <p className="break-words text-xs text-stone-300">{name}</p>
-    </div>
+ const leadingBranches = [...totals.entries()]
+  .filter(([id,value])=>byBranch.has(id) && value.sales>0)
+  .sort(([,a],[,b])=>b.sales-a.sales).slice(0,4);
+ const topSales = leadingBranches[0]?.[1].sales ?? 0;
+ const selectedBranch = data.selected ? byBranch.get(data.selected) : null;
+ const selectedRegion = data.regions.find(row=>row.id===data.region);
+ const scopeLabel = selectedBranch?.branch_code ?? selectedRegion?.name ?? 'Semua cawangan';
+ const actionTitle = owner?'Perlu Keputusan':'Perlu Tindakan';
+ const notifications = <section className={panel} aria-labelledby="management-notices">
+  <header className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+   <h2 id="management-notices" className="flex items-center gap-2 text-base font-semibold"><Bell className="size-4 text-amber-700 dark:text-amber-300" aria-hidden /> Notifikasi anda</h2>
+  </header>
+  <div className="px-5 py-3">
+   {notices===undefined ? <p className="text-sm">Notifikasi belum tersedia. <a className={link} href={data.dashboardUrl}>Cuba lagi</a></p> :
+    notices.length===0 ? <p className="py-2 text-sm text-muted-foreground">Tiada notifikasi belum dibaca.</p> :
+    <ul className="divide-y divide-border/70">{notices.map(item=><li key={item.id} className="py-2.5 text-sm">
+     {item.link && allowed(item.link)?<Link className="inline-flex min-h-7 items-center gap-1 font-semibold hover:underline" href={item.link}>{item.title}<ArrowUpRight className="size-3.5 shrink-0" aria-hidden /></Link>:<span className="font-medium">{item.title}</span>}
+     <p className="mt-0.5 text-xs text-muted-foreground">{stamp(item.created_at)}</p>
+    </li>)}</ul>}
+  </div>
+ </section>;
+ const branchRanking = <section className={panel} aria-labelledby="management-ranking">
+  <header className="flex items-center justify-between gap-2 border-b border-border/70 px-5 py-4">
+   <div>
+    <h2 id="management-ranking" className="flex items-center gap-2 text-base font-semibold"><BarChart3 className="size-4 text-amber-700 dark:text-amber-300" aria-hidden /> Jualan tertinggi</h2>
+    <p className="mt-0.5 text-xs text-muted-foreground">{data.range.from} – {data.range.to} MYT</p>
    </div>
-   <nav aria-label="Pintasan pengurusan" className="flex flex-wrap items-center gap-2">
-    {allowed('/reports') && <Link className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#e5a812] px-3 text-sm font-semibold text-black" href={data.reportLink(data.selected||undefined)}>
-     <ReceiptText className="h-4 w-4" /> {data.region&&!data.selected?'Laporan semua cawangan':'Laporan'}
-    </Link>}
-    {allowed('/approvals') && <Link className="inline-flex min-h-10 items-center gap-2 rounded-md border border-white/30 px-3 text-sm font-medium" href={`/approvals?${approvalParams}`}>
-     <CheckSquare className="h-4 w-4" /> Kelulusan
-    </Link>}
-   </nav>
+   <a className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-amber-900 hover:underline dark:text-amber-200" href="#prestasi-cawangan">Semua cawangan</a>
+  </header>
+  <div className="space-y-3.5 px-5 py-4">
+   {leadingBranches.length===0 && <p className="text-sm text-muted-foreground">{data.sales===null?'Jualan belum tersedia.':'Tiada jualan positif dalam pilihan ini.'}</p>}
+   {leadingBranches.map(([id,value])=>{
+    const branch=byBranch.get(id)!;
+    return <div key={id} className="space-y-1.5">
+     <div className="flex flex-wrap justify-between gap-x-2 text-xs">
+      {allowed('/reports') ? <Link href={data.reportLink(id)} className="max-w-full truncate font-semibold hover:underline" title={branch.branch_name}>{branch.branch_code} · {branch.branch_name}</Link> : <span className="font-semibold">{branch.branch_code} · {branch.branch_name}</span>}
+      <span className="whitespace-nowrap font-semibold tabular-nums">{formatRM(value.sales)}</span>
+     </div>
+     <div className="h-1.5 overflow-hidden rounded-full bg-stone-100 dark:bg-muted" aria-hidden>
+      <div className="h-full rounded-full bg-linear-to-r from-[#b67a13] to-[#e7b94e]" style={{width:`${value.sales/topSales*100}%`}} />
+     </div>
+    </div>;
+   })}
+  </div>
+ </section>;
+ return <ModuleLayout className={`min-w-0 ${styles.dashboard}`}>
+  <header className={styles.hero}>
+   <div className={styles.heroContent}>
+    <div className="flex items-center gap-2.5 text-xs font-semibold tracking-[0.16em] text-[#f4ce7a] uppercase">
+     <LegalEntityLogo size={35} /> {owner?'Pemilik Kumpulan':'Admin Utama'}
+    </div>
+    <h1 className="mt-3 text-[clamp(1.875rem,5vw,3.25rem)] leading-[1.03] font-semibold text-white">Pusat Kawalan</h1>
+    <p className="mt-2 break-words text-sm text-[#e0d5bf]">{name}</p>
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#f2e8d2]">
+     <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-[#e4b953]" aria-hidden /> {scopeLabel} · {data.branches.length} aktif</span>
+     <span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5 text-[#e4b953]" aria-hidden /> {stamp(data.checkedAt)}</span>
+    </div>
+    <nav aria-label="Pintasan pengurusan" className="mt-5 flex flex-wrap items-center gap-2">
+     {allowed('/reports') && <Link className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f2c86b] px-3.5 text-sm font-semibold text-[#21180a] shadow-sm transition-colors hover:bg-[#ffda89] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={data.reportLink(data.selected||undefined)}>
+      <ReceiptText className="size-4" aria-hidden /> {data.region&&!data.selected?'Laporan semua cawangan':'Laporan operasi'} <ArrowUpRight className="size-3.5" aria-hidden />
+     </Link>}
+     {allowed('/approvals') && <Link className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#f8ddb0]/35 bg-black/20 px-3.5 text-sm font-medium text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={`/approvals?${approvalParams}`}>
+      <CheckSquare className="size-4" aria-hidden /> Kelulusan
+     </Link>}
+    </nav>
+    </div>
   </header>
   <ManagementFilters key={data.dashboardUrl} data={{region:data.region,selected:data.selected,regions:data.regions,options:data.options,range:data.range}} />
   {data.invalid && <p role="alert" className="rounded-md border p-3 text-sm">Pilihan kawasan atau cawangan di luar skop. <Link href="/dashboard" className="underline">Tetapkan semula</Link></p>}
@@ -76,54 +118,72 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
    <span>Belum dimuatkan: {data.failures.join(', ')}.</span><a className={link} href={data.dashboardUrl}>Cuba lagi</a>
   </div>}
   {!data.invalid && <>
-   <SectionCard title={owner?'Perlu Keputusan':'Perlu Tindakan'} description={`Status semasa · Semakan ${stamp(data.checkedAt)}`}>
-    {tasks.length===0 && <p className="text-sm text-muted-foreground">{data.failures.length?'Tiada tindakan daripada sumber yang tersedia.':'Tiada tindakan menunggu dalam pilihan ini.'}</p>}
-    {tasks.length>0 && <ul className="divide-y">{tasks.slice(0,8).map(item=>{
+   <dl className={styles.metricGrid} aria-label="Ringkasan prestasi">
+    {summaries.map(item=><div key={item.label} className={styles.metric} data-tone={item.tone}>
+     <span className={styles.metricIcon}><item.icon className="size-4" aria-hidden /></span>
+     <dt className="text-sm font-medium text-muted-foreground">{item.label}</dt>
+     <dd className="mt-0.5 break-words text-xl leading-tight font-semibold tracking-tight tabular-nums sm:text-2xl">{item.value}</dd>
+     {item.note && <dd className="mt-1 text-xs leading-4 text-muted-foreground">{item.note}</dd>}
+    </div>)}
+   </dl>
+   <div className={styles.workspace}>
+    <section className={panel} aria-labelledby="management-action-title">
+     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
+       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100/75 text-amber-900 dark:bg-amber-400/20 dark:text-amber-100"><ClipboardList className="size-5" aria-hidden /></span>
+       <div><h2 id="management-action-title" className="text-lg font-semibold">{actionTitle}</h2>
+        <p className="text-xs text-muted-foreground">{tasks.length>0?`${Math.min(tasks.length,8)} tindakan ditunjukkan`:'Status semasa'}</p></div>
+      </div>
+     </header>
+     {tasks.length===0 && <p className="px-5 py-6 text-sm text-muted-foreground">{data.failures.length?'Tiada tindakan daripada sumber yang tersedia.':'Tiada tindakan menunggu dalam pilihan ini.'}</p>}
+     {tasks.length>0 && <ul className="divide-y divide-border/65">{tasks.slice(0,8).map(item=>{
      const Icon=actionIcons[item.kind];
      const branch=item.branchId?byBranch.get(item.branchId):null;
-     return <li key={item.id} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-      <div className="flex min-w-0 gap-2">
-       <Icon className={`mt-1 h-4 w-4 shrink-0 ${item.rank===0?'text-destructive':'text-amber-700'}`} aria-hidden />
-       <div className="min-w-0">
+     return <li key={item.id} className={styles.task} data-urgent={item.rank===0||undefined}>
+       <span className={styles.taskIcon}><Icon className="size-4" aria-hidden /></span>
+       <div className="min-w-0 space-y-1">
         <p className="break-words text-sm font-semibold">{item.title}</p>
-        <p className="break-words text-xs text-muted-foreground">{branch?`${branch.branch_code} · ${branch.branch_name}`:item.branchId?'Cawangan':'HQ'} · {item.status} · {item.owner}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{item.due && <>Tarikh akhir {item.due.includes('T')?stamp(item.due):item.due+' MYT'} · </>}Dikemas kini {stamp(item.updated)}</p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"><span className={styles.taskStatus}>{item.status}</span>
+         <span>{branch?`${branch.branch_code} · ${branch.branch_name}`:item.branchId?'Cawangan':'HQ'} · {item.owner}</span></p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{item.due && <>Tarikh akhir {item.due.includes('T')?stamp(item.due):item.due+' MYT'} · </>}Dikemas kini {stamp(item.updated)}</p>
        </div>
-      </div>
-      <Link className={link} href={item.href}>Buka rekod <ArrowUpRight className="h-4 w-4" /></Link>
+       <Link className={styles.taskLink} aria-label={`Buka rekod: ${item.title}`} href={item.href}><span>Buka rekod</span><ArrowRight className="size-4" aria-hidden /></Link>
      </li>;
     })}</ul>}
-    <div className="flex flex-wrap gap-x-3 border-t pt-1">
+    <div className="flex flex-wrap gap-x-1 border-t border-border/70 bg-muted/30 px-3 py-1 sm:px-4">
      {allowed('/approvals') && <Link className={link} href={`/approvals?${approvalParams}`}>Lihat semua kelulusan</Link>}
      {allowed('/bookings') && <Link className={link} href="/bookings">Jadual operasi</Link>}
      {allowed('/maintenance') && <Link className={link} href={data.selected?`/maintenance?branch=${data.selected}`:'/maintenance'}>Isu cawangan</Link>}
     </div>
-   </SectionCard>
-   {!owner && notifications}
-   <SectionCard title={owner?'Prestasi kiosk kumpulan':'Prestasi cawangan'} description={`${data.range.from} – ${data.range.to} MYT · ${data.branches.length} cawangan aktif`}>
-    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">{summaries.map(item=><dl key={item.label} className="min-w-0 rounded-lg border bg-muted/25 p-3">
-     <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt><dd className="break-words text-lg font-semibold tabular-nums sm:text-xl">{item.value}</dd>
-     {item.note && <dd className="text-xs text-muted-foreground">{item.note}</dd>}
-    </dl>)}</div>
-    <div className="mt-3 max-w-full overflow-x-auto">
-     <table className="w-full min-w-[35rem] text-left text-sm">
-      <thead className="bg-muted/70"><tr>{['Cawangan','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" className="p-2 font-medium">{label}</th>)}</tr></thead>
-      <tbody className="divide-y">{data.branches.map(row=>{
+    </section>
+    <aside className="min-w-0 space-y-4" aria-label="Ringkasan operasi">
+     {owner ? <>{branchRanking}{notifications}</> : <>{notifications}{branchRanking}</>}
+    </aside>
+   </div>
+   <section id="prestasi-cawangan" className={`scroll-mt-24 ${panel}`} aria-labelledby="management-branches">
+    <header className="border-b border-border/70 px-4 py-4 sm:px-5">
+     <h2 id="management-branches" className="text-lg font-semibold">{owner?'Prestasi kiosk kumpulan':'Prestasi cawangan'}</h2>
+     <p className="mt-0.5 text-xs text-muted-foreground">{data.range.from} – {data.range.to} MYT · {data.branches.length} cawangan aktif</p>
+    </header>
+    <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-labelledby="management-branches">
+     <table className="w-full min-w-[39rem] text-left text-sm">
+      <thead className="bg-[#f6f1e6] text-[#54452e] dark:bg-muted dark:text-foreground"><tr>{['Cawangan','Jualan direkod','Kutipan disahkan','QR sekat syif','Stok kritikal'].map(label=><th key={label} scope="col" className="px-4 py-3 text-xs font-semibold whitespace-nowrap sm:px-5">{label}</th>)}</tr></thead>
+      <tbody className="divide-y divide-border/70">{data.branches.map(row=>{
        const m=totals.get(row.id), q=qr.get(row.id), s=stock.get(row.id);
-       return <tr key={row.id}>
-        <th scope="row" className="p-2 font-medium">{allowed('/reports')?<Link href={data.reportLink(row.id)} className="underline underline-offset-2">{row.branch_code} · {row.branch_name}</Link>:`${row.branch_code} · ${row.branch_name}`}</th>
-        <td className="p-2">{m?formatRM(m.sales):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
-        <td className="p-2">{m?formatRM(m.confirmed):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
-        <td className={`p-2 ${q?.blocked?'font-semibold text-destructive':''}`}>{q?.blocked??'—'}</td>
-        <td className="p-2">{s?.verified?.critical??(s && !s.has_location && s.verified!==null?'Tiada lokasi':'—')}</td>
+       return <tr key={row.id} className="even:bg-muted/20 hover:bg-amber-50/50 dark:hover:bg-muted/45">
+        <th scope="row" className="px-4 py-3.5 font-semibold sm:px-5">{allowed('/reports')?<Link href={data.reportLink(row.id)} className="hover:text-amber-800 hover:underline dark:hover:text-amber-300">{row.branch_code} · {row.branch_name}</Link>:`${row.branch_code} · ${row.branch_name}`}</th>
+        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{m?formatRM(m.sales):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
+        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{m?formatRM(m.confirmed):data.sales===null?'Belum tersedia':'Tiada rekod'}</td>
+        <td className={`px-4 py-3 tabular-nums sm:px-5 ${q?.blocked?'font-semibold text-destructive':''}`}>{q?.blocked??'—'}</td>
+        <td className="px-4 py-3 tabular-nums whitespace-nowrap sm:px-5">{s?.verified?.critical??(s && !s.has_location && s.verified!==null?'Tiada lokasi':'—')}</td>
        </tr>;
       })}</tbody>
      </table>
      {data.branches.length===0 && <p className="p-2 text-sm">Tiada cawangan aktif dalam pilihan ini.</p>}
     </div>
-   </SectionCard>
+   </section>
   </>}
-  {(owner || data.invalid) && notifications}
+  {data.invalid && notifications}
   <SecondarySection title="Modul operasi dan pengurusan">
    <nav aria-label="Modul pengurusan" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
     {navigation.filter(row=>!['/dashboard','/reports','/approvals'].includes(row.href)).map(row=><Link key={row.href} href={row.href} className="flex min-h-10 items-center justify-between rounded-md border bg-card px-3 text-sm hover:bg-muted">{row.label}<ArrowUpRight className="h-4 w-4" /></Link>)}

@@ -1,0 +1,182 @@
+.dashboard {
+  container: management / inline-size;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #715128;
+  border-radius: 1.375rem;
+  background: #1d1812;
+  box-shadow: 0 10px 24px -17px #3f260d;
+}
+
+.hero::before,
+.hero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: '';
+  pointer-events: none;
+}
+
+.hero::before {
+  background: url('/brand/management-toast.webp') right 54% / cover no-repeat;
+}
+
+.hero::after {
+  background: linear-gradient(90deg, #1b160ff5 6%, #1b160fe8 30%, #1b160f94 56%, #1b160f12 84%);
+}
+
+.heroContent {
+  position: relative;
+  max-width: 40rem;
+  padding: clamp(1.125rem, 3.5cqw, 2.5rem);
+}
+
+.metricGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.metric {
+  --tint: #fff7e5;
+  --accent: #8b5817;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
+  border-radius: .95rem;
+  padding: .875rem;
+  background: var(--card);
+  box-shadow: 0 4px 15px -12px #34230f50;
+}
+
+.metric[data-tone='green'] {
+  --tint: #edf7ec;
+  --accent: #33714a;
+}
+
+.metric[data-tone='amber'] {
+  --tint: #fff1dd;
+  --accent: #a8551b;
+}
+
+.metric[data-tone='rose'] {
+  --tint: #fceef0;
+  --accent: #a24453;
+}
+
+.metricIcon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: .6rem;
+  place-items: center;
+  border-radius: .625rem;
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.task {
+  --taskTint: #f7f2e8;
+  --taskText: #655136;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .75rem;
+  align-items: start;
+  padding: .875rem 1rem;
+}
+
+.task[data-urgent='true'] {
+  --taskTint: #fae7e6;
+  --taskText: #912c28;
+}
+
+.taskIcon {
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  place-items: center;
+  border-radius: .625rem;
+  background: var(--taskTint);
+  color: var(--taskText);
+}
+
+.taskStatus {
+  display: inline-flex;
+  align-items: center;
+  border-radius: .375rem;
+  padding: .125rem .375rem;
+  background: var(--taskTint);
+  color: var(--taskText);
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.taskLink {
+  display: inline-flex;
+  min-height: 2.625rem;
+  min-width: 2.625rem;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: .375rem;
+  border: 1px solid var(--border);
+  border-radius: .625rem;
+  padding: .25rem .5rem;
+  color: var(--foreground);
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.taskLink:hover {
+  border-color: #b88d49;
+  background: var(--muted);
+}
+
+@container management (min-width: 44rem) {
+  .metricGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .metric {
+    padding: 1rem;
+  }
+}
+
+@container management (min-width: 56rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  }
+
+  .task {
+    padding-inline: 1.25rem;
+  }
+}
+
+@container management (max-width: 32rem) {
+  .hero::after {
+    background: linear-gradient(90deg, #1b160ff9 6%, #1b160fee 48%, #1b160f91 100%);
+  }
+}
+
+@container management (max-width: 28rem) {
+  .task {
+    gap: .5rem;
+    padding-inline: .75rem;
+  }
+
+  .taskLink span {
+    display: none;
+  }
+}
