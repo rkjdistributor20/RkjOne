@@ -79,6 +79,16 @@
   color: var(--accent);
 }
 
+.metricValue {
+  margin-top: .125rem;
+  font-size: clamp(1.125rem, 2.45cqw, 1.55rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

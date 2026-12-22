@@ -36,6 +36,7 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
  const criticalKnown = data.branches.every(row=>stock.has(row.id) && stock.get(row.id)?.verified!==null);
  const stockTotal = data.stock.reduce((sum,row)=>sum+(row.verified?.critical??0),0);
  const tasks = data.queue.filter(item=>allowed(item.href));
+ const urgentCount = tasks.filter(item=>item.rank===0).length;
  const notices = data.notices?.filter(row => !row.link || /^\/(?![/\\])/.test(row.link));
  const approvalParams = new URLSearchParams({return_to:data.dashboardUrl});
  if(data.selected) approvalParams.set('branch',data.selected);
@@ -101,6 +102,9 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#f2e8d2]">
      <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-[#e4b953]" aria-hidden /> {scopeLabel} · {data.branches.length} aktif</span>
      <span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5 text-[#e4b953]" aria-hidden /> {stamp(data.checkedAt)}</span>
+     {urgentCount>0 && <a href="#tindakan-pengurusan" className="inline-flex min-h-7 items-center gap-1.5 rounded-md bg-red-950/75 px-2 font-semibold text-[#fff1e8] hover:underline focus-visible:outline">
+      <CircleAlert className="size-3.5" aria-hidden /> {urgentCount} mendesak
+     </a>}
     </div>
     <nav aria-label="Pintasan pengurusan" className="mt-5 flex flex-wrap items-center gap-2">
      {allowed('/reports') && <Link className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#f2c86b] px-3.5 text-sm font-semibold text-[#21180a] shadow-sm transition-colors hover:bg-[#ffda89] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" href={data.reportLink(data.selected||undefined)}>
@@ -122,12 +126,12 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
     {summaries.map(item=><div key={item.label} className={styles.metric} data-tone={item.tone}>
      <span className={styles.metricIcon}><item.icon className="size-4" aria-hidden /></span>
      <dt className="text-sm font-medium text-muted-foreground">{item.label}</dt>
-     <dd className="mt-0.5 break-words text-xl leading-tight font-semibold tracking-tight tabular-nums sm:text-2xl">{item.value}</dd>
+     <dd className={styles.metricValue}>{item.value}</dd>
      {item.note && <dd className="mt-1 text-xs leading-4 text-muted-foreground">{item.note}</dd>}
     </div>)}
    </dl>
    <div className={styles.workspace}>
-    <section className={panel} aria-labelledby="management-action-title">
+    <section id="tindakan-pengurusan" className={`scroll-mt-24 ${panel}`} aria-labelledby="management-action-title">
      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100/75 text-amber-900 dark:bg-amber-400/20 dark:text-amber-100"><ClipboardList className="size-5" aria-hidden /></span>
