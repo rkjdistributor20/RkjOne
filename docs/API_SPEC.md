@@ -733,3 +733,9 @@ database read is required for the Supabase connectivity check; migration
 history is not obtained from the public Data API. Fiuu probes use the selected
 QR mode and report configuration and worker evidence, not payment confirmation,
 tablet activation, or settlement. Unknown counts remain null.
+# AM branch command center
+
+- `GET /api/maintenance` accepts optional `branch` and `report` UUIDs.
+- `GET /api/approvals` accepts optional `branch` and `request` UUIDs alongside `status`.
+- `read_am_qr_position()` returns active, blocking and HQ review counts per granted active branch for an authenticated AM.
+

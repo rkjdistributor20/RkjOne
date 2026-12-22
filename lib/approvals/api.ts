@@ -11,9 +11,12 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
  return data;
 }
 
-export async function fetchApprovals(status = 'PENDING') {
- const params = status ? `?status=${status}` : '';
- return fetchJson<{ approvals: ApprovalRequest[] }>(`/api/approvals${params}`);
+export async function fetchApprovals(status = 'PENDING', branch?: string, requestId?: string) {
+ const params = new URLSearchParams();
+ if (status) params.set('status',status);
+ if (branch) params.set('branch',branch);
+ if (requestId) params.set('request',requestId);
+ return fetchJson<{ approvals: ApprovalRequest[] }>(`/api/approvals${params.size ? `?${params}` : ''}`);
 }
 
 export async function approveRequest(id: string) {

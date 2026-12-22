@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { MYT_ZONE } from '@/lib/myt';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardList, RefreshCw, UserRoundCheck, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -103,7 +103,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
  return data;
 }
 
-export function MaintenanceDashboard() {
+export function MaintenanceDashboard({initialBranch,reportId}: {initialBranch?:string;reportId?:string} = {}) {
  const { profile } = useAuthStore();
  const managerMode = canManage(profile?.role);
  const workflow = getRoleWorkflow({ role: managerMode ? 'MAINTENANCE_MANAGER' : 'STAFF' });
@@ -112,7 +112,7 @@ export function MaintenanceDashboard() {
  const [loading, setLoading] = useState(true);
  const [submitting, setSubmitting] = useState(false);
  const [form, setForm] = useState({
- branch_id: '',
+ branch_id: initialBranch ?? '',
  report_type: 'MAINTENANCE',
  category: 'GENERAL',
  priority: 'MEDIUM',
@@ -124,11 +124,14 @@ export function MaintenanceDashboard() {
  contact_phone: '',
  });
 
- async function load() {
+ const load = useCallback(async () => {
  setLoading(true);
  try {
+ const filters=new URLSearchParams();
+ if(initialBranch) filters.set('branch',initialBranch);
+ if(reportId) filters.set('report',reportId);
  const [reportData, branchData] = await Promise.all([
- fetchJson<{ reports: MaintenanceReport[] }>('/api/maintenance'),
+ fetchJson<{ reports: MaintenanceReport[] }>(`/api/maintenance${filters.size?`?${filters}`:''}`),
  fetchJson<{ branches: BranchOption[] }>('/api/branches'),
  ]);
  setReports(reportData.reports);
@@ -138,11 +141,11 @@ export function MaintenanceDashboard() {
  } finally {
  setLoading(false);
  }
- }
+ }, [initialBranch, reportId]);
 
  useEffect(() => {
  load();
- }, []);
+ }, [load]);
 
  const summary = useMemo(() => {
  const open = reports.filter((r) => !['RESOLVED', 'CANCELLED'].includes(r.status));

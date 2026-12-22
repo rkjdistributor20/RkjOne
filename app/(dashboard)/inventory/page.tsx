@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getCurrentProfile } from '@/lib/auth/session';
+import { resolveScopedBranches } from '@/lib/auth/branch-scope';
+import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -9,7 +11,7 @@ export const revalidate = 0;
  * AM: area-manager-inventory-dashboard (tiada dropdown HQ)
  * Lain: inventory-dashboard
  */
-export default async function InventoryPage() {
+export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ branch?: string | string[] }> }) {
  const profile = await getCurrentProfile();
  if (!profile) {
  redirect('/login');
@@ -19,6 +21,16 @@ export default async function InventoryPage() {
  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? undefined;
 
  if (profile.role === 'AREA_MANAGER') {
+ const { branch } = await searchParams;
+ let initialBranchId: string | undefined;
+ if (typeof branch === 'string' && branch) {
+  const client = await createClient();
+  try {
+   initialBranchId = (await resolveScopedBranches(client,profile,branch)).branchId ?? undefined;
+  } catch {
+   redirect('/inventory');
+  }
+ }
  const { AreaManagerInventoryDashboard } = await import(
  '@/components/inventory/area-manager-inventory-dashboard');
  return (
@@ -30,6 +42,7 @@ export default async function InventoryPage() {
  full_name: profile.full_name,
  }}
  deployCommit={deployCommit}
+ initialBranchId={initialBranchId}
  />);
  }
 

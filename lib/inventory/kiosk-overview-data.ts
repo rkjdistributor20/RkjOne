@@ -15,6 +15,7 @@ export type KioskBranchOverviewRow = {
  low_count: number;
  critical_count: number;
  pending_transfers: number;
+ verified?: { critical: number; low: number; missing: number; pending: number | null } | null;
 };
 
 export type KioskOverviewSummary = {
@@ -66,7 +67,7 @@ export async function fetchKioskOverviewForBranches(
 
  const branches = (branchRows ?? []) as BranchRow[];
 
- const { data: locations } = await supabase.from('inventory_locations').select('id, branch_id, is_active').eq('organization_id', orgId).eq('location_type', 'BRANCH_KIOSK').in('branch_id', branchIds);
+ const { data: locations, error: locationsError } = await supabase.from('inventory_locations').select('id, branch_id, is_active').eq('organization_id', orgId).eq('location_type', 'BRANCH_KIOSK').in('branch_id', branchIds);
 
  const kioskByBranch = new Map<string, string>();
  for (const loc of locations ?? []) {
@@ -79,14 +80,17 @@ export async function fetchKioskOverviewForBranches(
  const locationIds = [...kioskByBranch.values()];
  const balByLocation = new Map<string, BalRow[]>();
  const pendingByLocation = new Map<string, number>();
+ let balanceUnavailable = false;
+ let transfersUnavailable = false;
 
  if (locationIds.length) {
- const { data: balances } = await supabase.from('inventory_balances').select(
+ const { data: balances, error: balancesError } = await supabase.from('inventory_balances').select(
  `
  location_id,
  quantity,
  stock_item:stock_items(item_code, min_threshold, critical_threshold)
  `).in('location_id', locationIds);
+ balanceUnavailable = Boolean(balancesError);
 
  for (const row of (balances ?? []) as unknown as BalRow[]) {
  if (!isHqStockItemCode(row.stock_item?.item_code ?? '')) continue;
@@ -95,7 +99,8 @@ export async function fetchKioskOverviewForBranches(
  balByLocation.set(row.location_id, list);
  }
 
- const { data: pendingTransfers } = await supabase.from('stock_transfers').select('to_location_id').eq('organization_id', orgId).eq('status', 'IN_TRANSIT').in('to_location_id', locationIds);
+ const { data: pendingTransfers, error: transfersError } = await supabase.from('stock_transfers').select('to_location_id').eq('organization_id', orgId).eq('status', 'IN_TRANSIT').in('to_location_id', locationIds);
+ transfersUnavailable = Boolean(transfersError);
 
  for (const t of pendingTransfers ?? []) {
  const lid = (t as { to_location_id: string }).to_location_id;
@@ -125,6 +130,7 @@ export async function fetchKioskOverviewForBranches(
  low_count: 0,
  critical_count: 0,
  pending_transfers: 0,
+ verified: locationsError ? null : undefined,
  };
  }
 
@@ -132,6 +138,8 @@ export async function fetchKioskOverviewForBranches(
  let worst: BalanceStatus = 'OK';
  let lowCount = 0;
  let criticalCount = 0;
+ let missing = 0;
+ let verifiedCritical = 0;
 
  for (const code of HQ_ROTI_ITEM_CODES) {
  const row = rows.find((r) => r.stock_item.item_code === code);
@@ -141,6 +149,8 @@ export async function fetchKioskOverviewForBranches(
  row?.stock_item.min_threshold,
  row?.stock_item.critical_threshold);
  if (status === 'CRITICAL') criticalCount++;
+ if (!row) missing++;
+ else if (status === 'CRITICAL') verifiedCritical++;
  if (status === 'LOW') lowCount++;
  if (status === 'CRITICAL') worst = 'CRITICAL';
  else if (status === 'LOW' && worst === 'OK') worst = 'LOW';
@@ -163,6 +173,7 @@ export async function fetchKioskOverviewForBranches(
  low_count: lowCount,
  critical_count: criticalCount,
  pending_transfers: pending,
+ verified: balanceUnavailable ? null : { critical: verifiedCritical, low: lowCount, missing, pending: transfersUnavailable ? null : pending },
  };
  });
 

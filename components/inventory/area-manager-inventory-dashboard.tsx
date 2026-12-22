@@ -76,12 +76,14 @@ export type ServerInventoryProfile = Pick<
 interface AreaManagerInventoryDashboardProps {
  serverProfile: ServerInventoryProfile;
  deployCommit?: string;
+ initialBranchId?: string;
 }
 
 /** Inventori AM - tiada dropdown jenis lokasi (ALL) atau UUID; cawangan + grid Buka sahaja */
 export function AreaManagerInventoryDashboard({
  serverProfile,
  deployCommit,
+ initialBranchId,
 }: AreaManagerInventoryDashboardProps) {
  const clientProfile = useAuthStore((s) => s.profile);
  const profile = clientProfile ?? serverProfile;
@@ -92,7 +94,7 @@ export function AreaManagerInventoryDashboard({
  const [locations, setLocations] = useState<InventoryLocation[]>([]);
  const [selectedLocationId, setSelectedLocationId] = useState('');
  const [selectedBranchId, setSelectedBranchId] = useState(
- serverProfile.branch_id ?? '');
+ initialBranchId ?? serverProfile.branch_id ?? '');
  const [stockItems, setStockItems] = useState<StockItemOption[]>([]);
  const [balances, setBalances] = useState<InventoryBalanceRow[]>([]);
  const [transfers, setTransfers] = useState<StockTransferRow[] | null>(null);

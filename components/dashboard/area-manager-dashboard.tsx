@@ -36,7 +36,6 @@ import {
  DashboardSectionHeading,
 } from '@/components/dashboard/dashboard-brand-ui';
 import { AmInsightsPanel } from '@/components/dashboard/am-insights-panel';
-import { AmBranchPerformanceTable } from '@/components/dashboard/am-branch-performance-table';
 import { WorkflowSopPanel } from '@/components/dashboard/workflow-sop-panel';
 import { OperationsWorkflowMap } from '@/components/dashboard/operations-workflow-map';
 import { getRoleWorkflow } from '@/lib/dashboard/role-workflows';
@@ -56,22 +55,8 @@ type AreaManagerDashboardProps = {
  insightsSummary: AmInsightsSummary;
  context: AreaManagerContext;
  taskNotices?: AmTaskNotice[];
+ commandCenter: React.ReactNode;
 };
-
-function mergePerformanceRows(
- branchMetrics: BranchMetricsRow[],
- kioskBranches: KioskBranchOverviewRow[]) {
- const kioskMap = new Map(kioskBranches.map((k) => [k.branch_id, k]));
-
- return branchMetrics.map((m) => {
- const kiosk = kioskMap.get(m.branch_id);
- return {...m,
- worst_status: kiosk?.worst_status ?? 'OK',
- has_location: kiosk?.has_location ?? false,
- pending_transfers: kiosk?.pending_transfers ?? 0,
- };
- });
-}
 
 export function AreaManagerDashboard({
  stats,
@@ -81,9 +66,9 @@ export function AreaManagerDashboard({
  insightsSummary,
  context,
  taskNotices = [],
+ commandCenter,
 }: AreaManagerDashboardProps) {
  const statsUnavailable = stats === null;
- const performanceRows = mergePerformanceRows(branchMetrics, kioskOverview.branches);
 
  const regionLabel = context.regionName
  ? `Kawasan ${context.regionName}`
@@ -164,6 +149,8 @@ export function AreaManagerDashboard({
  </>
  }
  />
+
+ {commandCenter}
 
  {taskNotices.length > 0 && <SectionCard title="Tugasan dan kemas kini daripada OM">
   <ul className="space-y-2 text-sm">
@@ -258,19 +245,6 @@ export function AreaManagerDashboard({
  variant={totalStaff > 0 && totalClockedIn === 0 ? 'danger' : 'default'}
  />
  </KpiGrid>
-
- <DashboardSectionHeading
- eyebrow="04 · Prestasi cawangan"
- title="Kenal pasti lokasi yang memerlukan bantuan"
- description="Mulakan dengan cawangan berstatus kritikal, kemudian tetapkan pemilik dan tarikh tindakan."
- icon={Store}
- />
- <SectionCard
- title="Prestasi Cawangan"
- description="Jualan harian, mingguan & bulanan setiap lokasi - klik cawangan untuk inventori"
- >
- <AmBranchPerformanceTable rows={performanceRows} />
- </SectionCard>
 
  <AmOperationsPlanner />
 

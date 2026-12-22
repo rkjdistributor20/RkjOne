@@ -11,11 +11,17 @@ function isManager(role: string) {
  return MANAGER_ROLES.includes(role);
 }
 
-export async function GET() {
+export async function GET(request: Request) {
  const profile = await getCurrentProfile();
  if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
  const supabase = await createClient();
+ const {searchParams}=new URL(request.url);
+ const branch=searchParams.get('branch');
+ const report=searchParams.get('report');
+ if ([branch,report].some(value=>value!==null && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value))) {
+  return NextResponse.json({error:'Penapis maintenance tidak sah'},{status:400});
+ }
  let query = (supabase as SupabaseClient).from('maintenance_reports').select(`
  id, report_number, report_type, category, priority, status, title, description,
  substitute_required, substitute_status, preferred_visit_date, contact_name,
@@ -28,7 +34,7 @@ export async function GET() {
  if (!isManager(profile.role)) {
  if (profile.role === 'AREA_MANAGER') {
  try {
-  const { branchIds } = await resolveScopedBranches(supabase, profile);
+  const { branchIds } = await resolveScopedBranches(supabase, profile, branch);
   if (!branchIds?.length) return NextResponse.json({ reports: [] });
   query = query.in('branch_id', branchIds);
  } catch {
@@ -40,6 +46,8 @@ export async function GET() {
  query = query.eq('reported_by', profile.id);
  }
  }
+ if (branch) query=query.eq('branch_id',branch);
+ if (report) query=query.eq('id',report);
 
  const { data, error } = await query;
  if (error) return NextResponse.json({ error: error.message }, { status: 500 });

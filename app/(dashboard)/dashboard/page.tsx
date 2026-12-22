@@ -82,6 +82,8 @@ import { isDashboardRouteAllowed } from '@/lib/auth/route-access';
 import { readOmKioskDashboard, type OmDashboardQuery } from '@/lib/dashboard/om-kiosk-dashboard';
 import { OmKioskOperationsDashboard } from '@/components/dashboard/om-kiosk-operations-dashboard';
 import { readAmTaskNotices, readOmActions, readOmBranchDetail, readOmRoster } from '@/lib/dashboard/om-am-supervision';
+import { amReportPeriod, getAmBranchOptions, readAmCommand } from '@/lib/dashboard/am-command-data';
+import { AmCommandCenter } from '@/components/dashboard/am-command-center';
 
 function operationQuickActions(legalEntityCode?: string | null) {
  if (legalEntityCode === 'RKJ_MFG') {
@@ -355,8 +357,17 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  const isAreaManager = profile.role === 'AREA_MANAGER';
 
  if (isAreaManager) {
- const branchIds = scope.branchIds ?? [];
- const [statsBase, kioskOverview, context, branchMetrics, rosterStatuses, taskNotices] = await Promise.all([
+ const query = await searchParams ?? {};
+ const optionsResult = await getAmBranchOptions(supabase, profile.organization_id, scope.branchIds ?? []);
+ if (optionsResult.error) return <ModuleLayout><DashboardAlert>Skop cawangan belum dapat dimuatkan. Sila muat semula.</DashboardAlert></ModuleLayout>;
+ const options = optionsResult.data ?? [];
+ const selected = query.branch ?? '';
+ if (typeof selected !== 'string' || (selected && !options.some(row => row.id === selected))) {
+  return <ModuleLayout><DashboardAlert>Pilihan cawangan di luar skop anda. <Link href="/dashboard" className="underline">Tetapkan semula</Link></DashboardAlert></ModuleLayout>;
+ }
+ const range = amReportPeriod(query.period);
+ const branchIds = selected ? [selected] : options.map(row => row.id);
+ const [statsBase, kioskOverview, context, branchMetrics, rosterStatuses, taskNotices, command] = await Promise.all([
  getDashboardStats(profile.organization_id, branchIds, { includeStockCounts: false }),
  fetchKioskOverviewForBranches(supabase, profile.organization_id, branchIds),
  getAreaManagerDashboardContext(
@@ -364,15 +375,16 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  profile.region_id,
  branchIds),
  getAreaManagerBranchMetrics(supabase, profile.organization_id, branchIds),
- getRosterStatusForBranches(supabase, profile.organization_id, branchIds),
+ getRosterStatusForBranches(supabase, profile.organization_id, branchIds).catch(() => null),
  readAmTaskNotices(supabase),
+ readAmCommand(supabase, profile.organization_id, profile.id, options, selected, range),
  ]);
  const stats = statsBase
  ? hydrateDashboardStatsStockCounts(statsBase, kioskOverview)
  : null;
 
  // A reminder delivery issue should leave the operational dashboard available.
- await syncRosterReminders(supabase, rosterStatuses).catch((error) => {
+ await syncRosterReminders(supabase, rosterStatuses ?? []).catch((error) => {
   console.error('Failed to deliver AM roster reminders', error);
  });
 
@@ -382,7 +394,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  kioskSummary: kioskOverview.summary,
  branchMetrics,
  regionName: context.regionName,
- rosterStatuses,
+ rosterStatuses: rosterStatuses ?? undefined,
  });
 
  return (
@@ -394,6 +406,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  insightsSummary={insightsSummary}
  context={context}
  taskNotices={taskNotices}
+ commandCenter={<AmCommandCenter data={command} options={options} selected={selected} range={range}
+  kiosk={kioskOverview.branches} metrics={branchMetrics} rosters={rosterStatuses} manager={profile.full_name} />}
  />);
  }
 

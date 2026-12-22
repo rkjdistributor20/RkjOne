@@ -75,7 +75,7 @@ function formatRequestDate(value: string) {
   });
 }
 
-export function ApprovalsDashboard() {
+export function ApprovalsDashboard({branch,requestId}: {branch?:string;requestId?:string} = {}) {
   const [pending, setPending] = useState<ApprovalRequest[]>([]);
   const [resolved, setResolved] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,9 +96,9 @@ export function ApprovalsDashboard() {
     setLoadError(null);
     const [pendingResult, approvedResult, rejectedResult] =
       await Promise.allSettled([
-        fetchApprovals("PENDING"),
-        fetchApprovals("APPROVED"),
-        fetchApprovals("REJECTED"),
+        fetchApprovals("PENDING",branch,requestId),
+        fetchApprovals("APPROVED",branch,requestId),
+        fetchApprovals("REJECTED",branch,requestId),
       ]);
     if (pendingResult.status === "fulfilled") {
       setPending(pendingResult.value.approvals);
@@ -136,7 +136,7 @@ export function ApprovalsDashboard() {
     }
     setLoading(false);
     setRefreshing(false);
-  }, [ui]);
+  }, [ui,branch,requestId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

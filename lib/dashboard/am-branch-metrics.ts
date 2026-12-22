@@ -15,6 +15,7 @@ export type BranchMetricsRow = {
  shift_open: boolean;
  staff_count: number;
  staff_clocked_in_today: number;
+ attendance_available?: boolean;
  /** Purata jualan harian minggu ini (exclude hari ini) */
  avg_daily_week: number;
 };
@@ -132,6 +133,7 @@ export async function getAreaManagerBranchMetrics(
  shift_open: openShifts.has(b.id),
  staff_count: staffCount.get(b.id) ?? 0,
  staff_clocked_in_today: clockedIn.get(b.id)?.size ?? 0,
+ attendance_available: !staffRes.error && !attendanceRes.error,
  avg_daily_week: avgDailyWeek,
  };
  });

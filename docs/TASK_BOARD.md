@@ -357,3 +357,8 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 - Add audit log events for Sales Agent payment route actions and HR OM coverage actions.
 - Add owner dashboard card for open operational bookings if approved.
 - Schedule `refresh_dashboard_daily_rollups()` through Supabase cron only after confirming refresh frequency and database load window.
+# AM branch command center
+
+- Dashboard priorities, MYT sales filters and branch detail links use branch assignments. Existing POS, shift, stock, booking and approval workflows handle actions.
+- Production release requires tablet evidence and scoped access verification. Keep the preceding deployment and the four-policy rollback available.
+
