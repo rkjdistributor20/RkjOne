@@ -74,7 +74,7 @@ export function BranchPosDetails({ branchId, branchName }: { branchId: string; b
  const url = open ? '/api/pos/branch-overview?' + new URLSearchParams({ branch_id: branchId }) : null;
  const { data, error, refresh } = useScopedRead<BranchOverviewDetails>(url);
  return <>
-  <Button variant="outline" size="sm" className="mt-1.5 h-auto whitespace-normal" onClick={() => { refresh(); setOpen(true); }}
+  <Button variant="outline" size="sm" className="mt-1.5 min-h-9 whitespace-normal" onClick={() => { refresh(); setOpen(true); }}
    aria-label={`Lihat butiran ${branchName}`}>Lihat Butiran</Button>
   <Dialog open={open} onOpenChange={setOpen}>
    <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
@@ -119,7 +119,7 @@ export function BranchPosDetails({ branchId, branchName }: { branchId: string; b
 export function ClosedShiftDetailsButton({ branchId, shiftId, number }: ShiftReportTarget & { number: string }) {
  const [show, setShow] = useState(false);
  return <>
-  <Button type="button" variant="link" size="sm" className="min-h-9 justify-start px-0 text-xs"
+  <Button type="button" variant="link" size="sm" className="min-h-9 justify-start px-0 text-xs text-amber-800 dark:text-amber-300"
    aria-label={`Lihat penutupan ${number}`} onClick={() => setShow(true)}>Lihat penutupan</Button>
   <ShiftReportDialog target={show ? { branchId, shiftId } : null} onClose={() => setShow(false)} />
  </>;
