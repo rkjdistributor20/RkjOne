@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { getCurrentProfile } from '@/lib/auth/session';
 import { assertCanAccessPosBranch, posAccessErrorStatus } from '@/lib/pos/access';
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
-import { measuresFiuuVtReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import { getReleaseMetadata } from '@/lib/pwa/release-metadata';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -91,7 +90,7 @@ export async function POST(request: Request, context: { params: Promise<{ paymen
   await assertCanAccessPosBranch(admin, profile, payment.branch_id);
   const device = await assertOfficialPosDevice(profile, payment.branch_id, { recordSeen: false });
   const payload = payment.sale_payload;
-  if (!measuresFiuuVtReceiptTiming(device.branchCode)
+  if (!device.branchCode
    || !payload || typeof payload !== 'object' || Array.isArray(payload)
    || payload.fiuu_device_id !== device.id || payload.fiuu_device_code !== device.deviceCode
    || Number(payload.fiuu_enrollment_generation) !== device.enrollmentGeneration

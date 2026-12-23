@@ -1,7 +1,3 @@
-export function measuresFiuuVtReceiptTiming(branchCode: string | null | undefined) {
- return branchCode === 'BR019' || branchCode === 'BR034';
-}
-
 export type FiuuVtStatusReceiptTiming = {
  attemptId: string;
  nativeReceivedAt: number | null;

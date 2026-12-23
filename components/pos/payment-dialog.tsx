@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
-import { measuresFiuuVtReceiptTiming, type FiuuVtReceiptTiming, type FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
+import type { FiuuVtReceiptTiming, FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import { checkoutCartSnapshot, checkoutReceipt, readConfirmedFiuuVtReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
 import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
@@ -699,7 +699,8 @@ export function PaymentDialog({
  const activeQrPaymentRef = useRef<ActiveQrPayment | null>(null);
  const vtServerPaidCompletionRef = useRef(new Set<string>());
  const vtReceiptTimingRef = useRef<{ paymentId: string; status: FiuuVtStatusReceiptTiming } | null>(null);
- const receiptTimingEnabled = measuresFiuuVtReceiptTiming(deviceContext?.device?.branchCode);
+ const receiptTimingEnabled = !trainingMode && deviceContext?.mode === 'PRODUCTION'
+  && deviceContext.device?.branchId === branchId && Boolean(deviceContext.device.branchCode);
  const showFiuuVtReceipt = useCallback((paymentId: string, receipt: SaleResult) => {
   const measurement = vtReceiptTimingRef.current;
   onSuccess(receipt, receiptTimingEnabled ? {

@@ -365,7 +365,8 @@ Requires the same authenticated official device and a fresh matching STATUS `00`
 
 ### POST `/api/pos/qr-payments/[paymentId]/vt-receipt-timing`
 
-Best-effort pilot for BR019 and BR034. The receipt dialog reports the
+Best-effort measurement for official production tablets at all branches
+using Fiuu VT. The receipt dialog reports the
 checkout handoff and first visible receipt frame in device epoch milliseconds.
 When the same WebView observed the accepted STATUS, it adds the exact attempt
 ID, WebView receipt time, server acknowledgement time as observed by the

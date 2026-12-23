@@ -61,9 +61,10 @@ describe('Fiuu VT receipt timing', () => {
  });
  afterEach(() => vi.restoreAllMocks());
 
- it('logs a painted receipt only for the original payment, attempt and tablet', async () => {
-  const paymentQuery = query(payment);
+ it.each(['BR001', 'BR019', 'BR034', 'BR036'])('logs the exact payment, attempt and tablet in %s', async (branchCode) => {
+  const paymentQuery = query({ ...payment, sale_payload: { ...payment.sale_payload, fiuu_branch_code: branchCode } });
   const attemptQuery = query({ launched_at: 'launch', received_at: 'received' });
+  mocks.device.mockResolvedValue({ ...device, branchCode });
   mocks.from.mockReturnValueOnce(paymentQuery).mockReturnValueOnce(attemptQuery);
   expect((await send()).status).toBe(204);
   expect(paymentQuery.eq.mock.calls).toContainEqual(['organization_id', 'rkj']);
@@ -75,15 +76,16 @@ describe('Fiuu VT receipt timing', () => {
   expect(attemptQuery.eq.mock.calls).toContainEqual(['result_json->>status', '00']);
   expect(mocks.device).toHaveBeenCalledWith(expect.anything(), 'branch-id', { recordSeen: false });
   expect(console.info).toHaveBeenCalledWith('[pos-fiuu-vt] tablet_receipt_timing',
-   expect.objectContaining({ branchCode: 'BR034', paymentId, serverReceivedAt: 'received' }));
+   expect.objectContaining({ branchCode, paymentId, serverReceivedAt: 'received' }));
   expect(console.info).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ orderId: expect.anything() }));
  });
 
- it.each(['different device', 'different enrollment', 'outside pilot'])('declines %s', async (reason) => {
+ it.each(['different device', 'different enrollment', 'different branch', 'missing branch'])('declines %s', async (reason) => {
   mocks.from.mockReturnValue(query(payment));
   if (reason === 'different device') mocks.device.mockResolvedValue({ ...device, id: 'other-device' });
   if (reason === 'different enrollment') mocks.device.mockResolvedValue({ ...device, enrollmentGeneration: 4 });
-  if (reason === 'outside pilot') mocks.device.mockResolvedValue({ ...device, branchCode: 'BR001' });
+  if (reason === 'different branch') mocks.device.mockResolvedValue({ ...device, branchCode: 'BR001' });
+  if (reason === 'missing branch') mocks.device.mockResolvedValue({ ...device, branchCode: null });
   expect((await send()).status).toBe(403);
   expect(console.info).not.toHaveBeenCalled();
  });
