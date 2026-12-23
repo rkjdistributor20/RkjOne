@@ -461,6 +461,9 @@ export function ApprovalsDashboard({branch,area,requestId,initialView,returnTo}:
                       </div>
 
                       <ReviewTrail request={req} />
+                      {['CASH_RECONCILIATION','STOCK_TRANSFER'].includes(req.entity_type)&&Boolean(req.evidence?.length)&&
+                       <Link className="inline-flex min-h-10 items-center text-sm underline underline-offset-4"
+                        href={`/approvals?${new URLSearchParams({view:'cases',kind:req.entity_type==='CASH_RECONCILIATION'?'CASH':'STOCK',ref:req.entity_id})}`}>Semak bukti atau buka kes perbezaan</Link>}
                       {(req.mine||req.canReply)&&<div className="flex flex-wrap gap-2">
                        {req.mine&&<>
                         <Button variant="outline" onClick={()=>beginFollowUp(req.id,'REVIEW')}>Hantar untuk semakan</Button>

@@ -749,3 +749,9 @@ tablet activation, or settlement. Unknown counts remain null.
 - `GET /api/approvals?status=PENDING&branch=<uuid>&area=<name>&request=<uuid>` memberikan senarai kelulusan, bukti angka yang tersedia, jejak semakan dan penanda `mine`. Penapis pilihan tidak mengubah skop akses.
 - `POST /api/approvals/<uuid>/review` menerima `eventId`, `action`, `note` dan `recipient` untuk eskalasi. Tindakan disokong ialah `REVIEW`, `REQUEST_INFO`, `REPLY` dan `ESCALATE`. Jejak dan notifikasi direkod dalam transaksi yang sama. Gunakan `eventId` yang sama ketika mencuba semula permintaan yang sama.
 - Permintaan maklumat menghentikan keputusan sementara sehingga pemohon menjawab. Eskalasi menyerahkan rekod kepada penerima HQ yang dipilih. Keputusan kewangan menggunakan proses kelulusan sedia ada.
+
+## Kes perbezaan operasi
+
+- `GET /api/operations/cases` menyenaraikan kes dalam skop. Gunakan `case` untuk jejak keputusan, atau `kind` dan `ref` untuk mencari sumber QR, tunai atau stok. `branch` mengecilkan skop dan `before` menyambung halaman.
+- `POST /api/operations/cases` menerima tindakan OPEN dengan sumber, sebab dan tarikh akhir pilihan. Tindakan susulan menerima ID kes, ID peristiwa, revisi, sebab dan penerima apabila diminta. Konflik revisi mengembalikan 409. Sumber kewangan hanya dibaca.
+- `GET /api/cron/operations-overdue` menggunakan pengesahan penjadual Vercel. `dry_run=1` mengembalikan kiraan tanpa menghantar. Peringatan dibezakan mengikut rekod, penerima dan peringkat.

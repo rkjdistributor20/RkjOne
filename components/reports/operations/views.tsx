@@ -171,6 +171,8 @@ function ActionCell({ row, actions }: { row: Row; actions: RowActions }) {
  return <div className="min-w-52 max-w-sm space-y-1">
   <p>{row.action_label || 'Semak rekod asal.'}</p>
   {row.transaction_id && openRow('Lihat resit', 'Butiran transaksi berkaitan', row, actions.receipt)}
+  {payment&&row.reference&&row.branch_id&&<p><Link className={linkStyle}
+   href={`/approvals?${new URLSearchParams({view:'cases',kind:'QR',ref:row.reference,branch:row.branch_id})}`}>Semak bukti atau buka kes QR</Link></p>}
   {payment && (actions.allowFinanceReview
    ? <p className={muted}><Link className={linkStyle} href="/finance">Kewangan</Link>: buka Semakan Fiuu VT atau QR Manual dan padankan rujukan asal.</p>
    : <p className={muted}>Rujuk Kewangan dengan rujukan, amaun dan syif asal. Jangan caj semula.</p>)}

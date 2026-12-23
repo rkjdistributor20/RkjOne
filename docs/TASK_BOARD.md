@@ -370,3 +370,4 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 - Status Kedai menggunakan rekod aktif syif POS dan rekod keluar sementara dalam skop. Paparan menyemak semula setiap 15 saat apabila terbuka.
 - Kelulusan menunjukkan kerja mengikut pemilik, bukti perbezaan yang tersedia, peristiwa susulan dan eskalasi kepada penerima HQ.
+- Kes perbezaan mempunyai pautan sumber QR, tunai atau stok, revisi keputusan dan pemilik semasa. Peringatan berjadual menggunakan tarikh akhir kes atau SLA kelulusan yang sedia ditakrifkan.

@@ -490,3 +490,5 @@ Current review findings to fix before UI/external integration:
 - Uji keluar sementara, kembali, pengganti, syif tamat, respons terputus dan perubahan serentak. Semak bahawa aliran kehadiran dan kiraan gaji kekal berfungsi.
 - Uji minta maklumat, balas, eskalasi, keputusan semasa menunggu jawapan, tindakan serentak, penerima di luar skop dan ketikan atau percubaan semula.
 - Uji desktop, tablet potret dan landskap dengan data contoh. Sahkan transaksi produksi melalui bacaan sahaja.
+
+Jalankan `node scripts/test-operations-cases.mjs` untuk pengujian sumber, skop, perubahan revisi, eskalasi dan deduplikasi peringatan dalam PostgreSQL tempatan. Semak keputusan mod tanpa penghantaran sebelum menerbitkan konfigurasi penjadual.
