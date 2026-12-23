@@ -11,7 +11,7 @@ export type LiveBranch = {
  region: string;
  shift: { id: string; number: string; openedAt: string } | null;
  lastClose: { id: string; number: string; at: string; expected: number | null; counted: number | null } | null;
- counter: { name: string; awaySince: string | null; reason: string | null }[] | null;
+ counter: { name: string; shiftRole?:string; awaySince: string | null; reason: string | null }[] | null;
  blockedQr: number | null;
  activeQr?: number | null;
  hqQr?: number | null;
@@ -61,7 +61,7 @@ export async function readLiveOperations(client: SupabaseClient, profile: Profil
   .eq('organization_id',profile.organization_id).in('branch_id',branchIds).in('status',['PENDING','CONFIRMED'])
   .lt('scheduled_date',mytDate()).order('scheduled_date').limit(20) : {data:[],error:null};
  const [members, away] = ids.length ? await Promise.all([
-  client.from('pos_shift_staff_members').select('shift_id,branch_id,profile_id,full_name')
+  client.from('pos_shift_staff_members').select('shift_id,branch_id,profile_id,full_name,role_in_shift')
    .eq('organization_id', profile.organization_id).eq('status', 'ACTIVE').in('shift_id', ids).limit(1000),
   client.from('pos_staff_presence_logs').select('shift_id,branch_id,staff_profile_id,left_at,reason')
    .eq('organization_id', profile.organization_id).eq('status', 'OUT').in('shift_id', ids).limit(1000),
@@ -77,7 +77,7 @@ export async function readLiveOperations(client: SupabaseClient, profile: Profil
    .filter(member => member.shift_id === open.id && member.branch_id === branch.id)
    .map(member => {
     const log = (away.data ?? []).find(row => row.shift_id === open.id && row.branch_id === branch.id && row.staff_profile_id === member.profile_id);
-    return { name: member.full_name, awaySince: log?.left_at ?? null, reason: log?.reason ?? null };
+    return { name: member.full_name, shiftRole:member.role_in_shift, awaySince: log?.left_at ?? null, reason: log?.reason ?? null };
    }) : null;
   return { id: branch.id, code: branch.branch_code, name: branch.branch_name, region: branch.region?.name ?? 'Kawasan belum ditetapkan',
    shift: open ? {id:open.id, number:open.shift_number, openedAt:open.opened_at} : null,

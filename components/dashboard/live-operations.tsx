@@ -179,7 +179,7 @@ export function LiveOperations({ branchIds, role }: {branchIds?:string[];role:st
       <div className="space-y-2 pb-4 text-sm">
        {row.shift && <p className="flex gap-1"><Clock3 className="size-4" aria-hidden/>{row.shift.number} · {time(row.shift.openedAt)}</p>}
        {row.shift && (row.counter===null?<p>Rekod penjaga belum tersedia.</p>:row.counter.length===0?<p>Tiada anggota syif aktif direkodkan.</p>:
-        <ul>{row.counter.map((staff,index)=><li key={index}><span data-rkj-i18n-skip>{staff.name}</span> · {staff.awaySince?`Keluar sementara sejak ${time(staff.awaySince)}${staff.reason&&reasons[staff.reason]?` · ${reasons[staff.reason]}`:''}`:'Bertugas dalam rekod POS'}</li>)}</ul>)}
+        <ul>{row.counter.map((staff,index)=><li key={index}><span data-rkj-i18n-skip>{staff.name}</span> · {staff.awaySince?`Keluar sementara sejak ${time(staff.awaySince)}${staff.reason&&reasons[staff.reason]?` · ${reasons[staff.reason]}`:''}`:staff.shiftRole==='GANTI'?'Pengganti aktif dalam syif POS':'Bertugas dalam rekod POS'}</li>)}</ul>)}
        {row.lastClose&&<p>Tutup terakhir · {time(row.lastClose.at)}</p>}
        {row.lastClose && variance(row)!==null && <p>Jangkaan {formatRM(row.lastClose.expected!)} · Kiraan {formatRM(row.lastClose.counted!)} · Beza {formatRM(variance(row)!)}</p>}
        {row.blockedQr===null?<p>Semakan kedudukan QR tidak tersedia.</p>:<p>QR aktif {row.activeQr??'—'} · Sekatan lama {row.blockedQr} · Dalam semakan HQ {row.hqQr??'—'} · <Link className="underline" href={`/reports?branch_id=${row.id}&tab=actions`}>Laporan POS</Link></p>}

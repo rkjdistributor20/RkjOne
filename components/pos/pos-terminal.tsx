@@ -1143,6 +1143,10 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  branchId={branchId}
  onSuccess={handleSopSuccess}
  onOpenRejectStock={showRejectTab ? () => setActiveTab('reject') : undefined}
+ onOpenShiftMembers={()=>{
+  setActiveTab('summary');
+  requestAnimationFrame(()=>document.getElementById('pos-shift-members')?.scrollIntoView({block:'start'}));
+ }}
  />
  </TabsContent>)}
 

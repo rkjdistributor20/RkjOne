@@ -456,10 +456,12 @@ export function PosStockSopPanel({
  branchId,
  onSuccess,
  onOpenRejectStock,
+ onOpenShiftMembers,
 }: {
  branchId: string;
  onSuccess?: (event?: { action: PosStockSopSuccessAction; requiresManagerApproval?: boolean }) => void;
  onOpenRejectStock?: () => void;
+ onOpenShiftMembers?: () => void;
 }) {
  const profile = useAuthStore((s) => s.profile);
  const [data, setData] = useState<PosStockSopResponse | null>(null);
@@ -479,6 +481,7 @@ export function PosStockSopPanel({
  const [checkLines, setCheckLines] = useState<Line[]>([emptyLine()]);
  const [presenceReason, setPresenceReason] = useState<PosPresenceReason>('REST');
  const [presenceNotes, setPresenceNotes] = useState('');
+ const [coverageWarning,setCoverageWarning] = useState<string|null>(null);
  const [requestPriority, setRequestPriority] = useState<'LOW' | 'NORMAL' | 'URGENT'>('NORMAL');
  const [requestNeededBy, setRequestNeededBy] = useState('');
  const [requestNotes, setRequestNotes] = useState('');
@@ -760,7 +763,7 @@ export function PosStockSopPanel({
  }
  }
 
- async function handleLeaveStart() {
+ async function handleLeaveStart(acknowledgeNoCover = false) {
  if (savingId === 'leave-start') return;
  setSavingId('leave-start');
  try {
@@ -769,20 +772,20 @@ export function PosStockSopPanel({
  shift_id: data?.sopStatus?.shift_id ?? undefined,
  reason: presenceReason,
  notes: presenceNotes || undefined,
+ acknowledge_no_cover:acknowledgeNoCover,
  };
- try {
-  await startPosPresenceLeave(details);
- } catch (error) {
-  if (!(error instanceof ClientJsonError) || (error.data as {code?: string}|null)?.code !== 'POS_COVER_UNCONFIRMED') throw error;
-  if (!window.confirm(`${error.message} Teruskan rekod keluar sementara?`)) return;
-  await startPosPresenceLeave({...details, acknowledge_no_cover:true});
- }
+ await startPosPresenceLeave(details);
+ setCoverageWarning(null);
  toast.success('Keluar kiosk direkod. Tekan kembali sebaik staf masuk semula.');
  setPresenceNotes('');
  await loadData();
  onSuccess?.({ action: 'leave_start' });
  } catch (err) {
- toast.error(err instanceof Error ? err.message : 'Gagal rekod keluar kiosk');
+  if (err instanceof ClientJsonError && (err.data as {code?: string}|null)?.code==='POS_COVER_UNCONFIRMED') {
+   setCoverageWarning(err.message);
+  } else {
+   toast.error(err instanceof Error ? err.message : 'Gagal rekod keluar kiosk');
+  }
  } finally {
  setSavingId(null);
  }
@@ -1225,12 +1228,20 @@ export function PosStockSopPanel({
  <Button
  variant="outline"
  className="w-full bg-white"
- onClick={handleLeaveStart}
+ onClick={()=>void handleLeaveStart()}
  disabled={savingId === 'leave-start'}
  >
  <LogOut className="mr-2 h-4 w-4" />
  {savingId === 'leave-start' ? 'Merekod...' : 'Keluar sementara'}
  </Button>
+ {coverageWarning&&<div className="space-y-2 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
+  <p>{coverageWarning}</p>
+  <div className="flex flex-wrap gap-2">
+   {onOpenShiftMembers&&<Button type="button" variant="outline" onClick={onOpenShiftMembers}>Rekod pengganti dalam syif</Button>}
+   <Button type="button" variant="outline" disabled={savingId==='leave-start'} onClick={()=>void handleLeaveStart(true)}>Penyelia dimaklumkan · Rekod keluar</Button>
+   <Button type="button" variant="ghost" onClick={()=>setCoverageWarning(null)}>Batal</Button>
+  </div>
+ </div>}
  </div>
  )}
 

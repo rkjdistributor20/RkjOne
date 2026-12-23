@@ -155,7 +155,7 @@ export function DailySummaryPanel() {
  </CardContent>
  </Card>)}
 
- <div className="sm:col-span-2">
+ <div id="pos-shift-members" className="scroll-mt-20 sm:col-span-2">
  <ShiftMembersPanel />
  </div>
  </div>);
