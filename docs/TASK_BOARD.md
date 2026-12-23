@@ -369,5 +369,4 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 # Pusat Kawalan operasi dan kelulusan
 
 - Status Kedai menggunakan rekod aktif syif POS dan rekod keluar sementara dalam skop. Paparan menyemak semula setiap 15 saat apabila terbuka.
-- Kelulusan menunjukkan kerja mengikut pemilik, bukti variance yang tersedia, peristiwa susulan dan eskalasi kepada penerima HQ.
-
+- Kelulusan menunjukkan kerja mengikut pemilik, bukti perbezaan yang tersedia, peristiwa susulan dan eskalasi kepada penerima HQ.

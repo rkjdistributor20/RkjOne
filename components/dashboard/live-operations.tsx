@@ -18,6 +18,7 @@ const variance = (row: LiveBranch) => row.lastClose?.counted != null && row.last
  ? Math.round((row.lastClose.counted-row.lastClose.expected)*100)/100 : null;
 const hasRisk = (row: LiveBranch) => Boolean(row.blockedQr || variance(row));
 const panel = 'rounded-xl border border-amber-900/15 bg-card';
+const picker = 'min-h-11 w-full min-w-0 rounded-lg border bg-card px-2 text-sm';
 
 export function LiveOperations({ branchIds, role }: {branchIds?:string[];role:string}) {
  const listAnchor = useId();
@@ -138,9 +139,9 @@ export function LiveOperations({ branchIds, role }: {branchIds?:string[];role:st
   {!snapshot&&!outage && <p role="status" className="text-sm">Memuatkan status operasi…</p>}
   {snapshot && <>
    <div className="grid gap-2 sm:grid-cols-3">
-    <label className="grid gap-1 text-xs font-medium">Kawasan<select aria-label="Kawasan" value={area} onChange={e=>applyFilters(e.target.value,'',filter)} className="min-h-11 rounded-lg border bg-card px-2 text-sm"><option value="">Semua kawasan</option>{[...areas].sort().map(name=><option key={name}>{name}</option>)}</select></label>
-    <label className="grid gap-1 text-xs font-medium">Cawangan<select aria-label="Cawangan" value={branch} onChange={e=>applyFilters(area,e.target.value,filter)} className="min-h-11 rounded-lg border bg-card px-2 text-sm"><option value="">Semua cawangan</option>{scoped.filter(row=>!area||row.region===area).map(row=><option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}</select></label>
-    <label className="grid gap-1 text-xs font-medium">Status<select aria-label="Status" value={filter} onChange={e=>applyFilters(area,branch,e.target.value)} className="min-h-11 rounded-lg border bg-card px-2 text-sm"><option value="all">Semua status</option>{titles.map(item=><option value={item.key} key={item.key}>{item.label}</option>)}</select></label>
+    <label className="grid min-w-0 gap-1 text-xs font-medium">Kawasan<select aria-label="Kawasan" value={area} onChange={e=>applyFilters(e.target.value,'',filter)} className={picker}><option value="">Semua kawasan</option>{[...areas].sort().map(name=><option key={name}>{name}</option>)}</select></label>
+    <label className="grid min-w-0 gap-1 text-xs font-medium">Cawangan<select aria-label="Cawangan" value={branch} onChange={e=>applyFilters(area,e.target.value,filter)} className={picker}><option value="">Semua cawangan</option>{scoped.filter(row=>!area||row.region===area).map(row=><option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}</select></label>
+    <label className="grid min-w-0 gap-1 text-xs font-medium">Status<select aria-label="Status" value={filter} onChange={e=>applyFilters(area,branch,e.target.value)} className={picker}><option value="all">Semua status</option>{titles.map(item=><option value={item.key} key={item.key}>{item.label}</option>)}</select></label>
    </div>
    <section className={`${panel} p-4`}>
     <h3 className="mb-2 flex gap-2 font-semibold"><AlertCircle className="size-5 text-amber-800 dark:text-amber-300" aria-hidden />Perlu Tindakan Sekarang</h3>

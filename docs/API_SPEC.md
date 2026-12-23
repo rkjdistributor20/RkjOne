@@ -749,4 +749,3 @@ tablet activation, or settlement. Unknown counts remain null.
 - `GET /api/approvals?status=PENDING&branch=<uuid>&area=<name>&request=<uuid>` memberikan senarai kelulusan, bukti angka yang tersedia, jejak semakan dan penanda `mine`. Penapis pilihan tidak mengubah skop akses.
 - `POST /api/approvals/<uuid>/review` menerima `eventId`, `action`, `note` dan `recipient` untuk eskalasi. Tindakan disokong ialah `REVIEW`, `REQUEST_INFO`, `REPLY` dan `ESCALATE`. Jejak dan notifikasi direkod dalam transaksi yang sama. Gunakan `eventId` yang sama ketika mencuba semula permintaan yang sama.
 - Permintaan maklumat menghentikan keputusan sementara sehingga pemohon menjawab. Eskalasi menyerahkan rekod kepada penerima HQ yang dipilih. Keputusan kewangan menggunakan proses kelulusan sedia ada.
-
