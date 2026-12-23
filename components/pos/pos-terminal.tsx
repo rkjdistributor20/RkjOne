@@ -23,6 +23,7 @@ import {
 } from '@/lib/pos/api';
 import { enableOfficialPosKiosk, readDeviceManagementStatus } from '@/lib/pos/device-management-client';
 import { readFiuuVtStatus } from '@/lib/pos/fiuu-vt-client';
+import type { FiuuVtReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import {
  getOfflineQueue,
  removeOfflineSale,
@@ -148,6 +149,7 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  const [closeShiftOpen, setCloseShiftOpen] = useState(false);
  const [paymentOpen, setPaymentOpen] = useState(false);
  const [receiptOpen, setReceiptOpen] = useState(false);
+ const [receiptTiming, setReceiptTiming] = useState<FiuuVtReceiptTiming>();
  const [printerSettingsOpen, setPrinterSettingsOpen] = useState(false);
  const [activeTab, setActiveTab] = useState('sale');
  const [expirySummary, setExpirySummary] = useState<RotiExpirySummary | null>(null);
@@ -742,9 +744,10 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  }
  }
 
- function handlePaymentSuccess(receipt: SaleResult) {
+ function handlePaymentSuccess(receipt: SaleResult, timing?: FiuuVtReceiptTiming) {
  markPosActivity(true);
  setLastReceipt(receipt);
+ setReceiptTiming(timing);
  setReceiptOpen(true);
  loadData();
  }
@@ -1196,6 +1199,7 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  open={receiptOpen}
  onOpenChange={setReceiptOpen}
  receipt={lastReceipt}
+ timing={receiptTiming}
  branchName={branchName ?? branchLabel}
  />
  <ReceiptPrinterSettingsDialog open={printerSettingsOpen} onOpenChange={setPrinterSettingsOpen} />

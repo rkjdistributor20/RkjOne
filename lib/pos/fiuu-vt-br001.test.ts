@@ -471,8 +471,8 @@ describe('Fiuu VT one-time callback security and deterministic recovery', () => 
   const start = paymentDialog.indexOf('const processFiuuVtResult =');
   const end = paymentDialog.indexOf('useEffect(() => {', start);
   const flow = paymentDialog.slice(start, end);
-  expect(flow.indexOf('submitFiuuVtResult(callbackPaymentId, result)')).toBeGreaterThan(-1);
-  expect(flow.indexOf('submitFiuuVtResult(callbackPaymentId, result)'))
+  expect(flow.indexOf('submitFiuuVtResult(callbackPaymentId, callback)')).toBeGreaterThan(-1);
+  expect(flow.indexOf('submitFiuuVtResult(callbackPaymentId, callback)'))
    .toBeLessThan(flow.indexOf('await acknowledgeResult()'));
   expect(flow).toContain('result.callbackAttemptId');
   expect(flow).toContain("response.next_action === 'ACK_AND_QUARANTINE'");

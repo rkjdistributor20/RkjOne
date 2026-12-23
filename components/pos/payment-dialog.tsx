@@ -4,6 +4,7 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
+import { measuresFiuuVtReceiptTiming, type FiuuVtReceiptTiming, type FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import { checkoutCartSnapshot, checkoutReceipt, readConfirmedFiuuVtReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
 import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
@@ -86,7 +87,7 @@ interface PaymentDialogProps {
  onOpenChange: (open: boolean) => void;
  branchId: string;
  deviceContext: PosDeviceContext | null;
- onSuccess: (receipt: SaleResult) => void;
+ onSuccess: (receipt: SaleResult, timing?: FiuuVtReceiptTiming) => void;
  trainingMode?: boolean;
 }
 
@@ -697,6 +698,16 @@ export function PaymentDialog({
  const activeQrPaymentIdRef = useRef<string | null>(null);
  const activeQrPaymentRef = useRef<ActiveQrPayment | null>(null);
  const vtServerPaidCompletionRef = useRef(new Set<string>());
+ const vtReceiptTimingRef = useRef<{ paymentId: string; status: FiuuVtStatusReceiptTiming } | null>(null);
+ const receiptTimingEnabled = measuresFiuuVtReceiptTiming(deviceContext?.device?.branchCode);
+ const showFiuuVtReceipt = useCallback((paymentId: string, receipt: SaleResult) => {
+  const measurement = vtReceiptTimingRef.current;
+  onSuccess(receipt, receiptTimingEnabled ? {
+   paymentId,
+   handedOffAt: Date.now(),
+   status: measurement?.paymentId === paymentId ? measurement.status : null,
+  } : undefined);
+ }, [onSuccess, receiptTimingEnabled]);
  const vtConfirmationInFlightRef = useRef(new Map<string, Promise<boolean>>());
  const vtPollReadInFlightRef = useRef(new Map<string, Promise<QrPaymentStatus | null>>());
  const vtSaleWatchdogStartedAtRef = useRef<number | null>(null);
@@ -1883,7 +1894,7 @@ export function PaymentDialog({
        vtPendingReceiptAfterReleaseRef.current.delete(paymentId);
        removeStoredQrPaymentFor(paymentId);
        toast.success('Terminal telah dilepaskan. Resit bayaran yang telah disahkan kini dipulihkan.');
-       onSuccess(receipt);
+       showFiuuVtReceipt(paymentId, receipt);
       }
       if (deferredFinalization?.paymentId === paymentId) {
        removeDeferredFiuuVtFinalization(deferredFinalizationKey);
@@ -1905,7 +1916,7 @@ export function PaymentDialog({
    window.removeEventListener('focus', retryDeferredCleanup);
    window.removeEventListener('pageshow', retryDeferredCleanup);
   };
- }, [branchId, deferredFinalizationKey, drainAndReleaseDeferredFiuuVtNativeState, nativeCleanupKey, onSuccess, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry, vtRecoveryRetry]);
+ }, [branchId, deferredFinalizationKey, drainAndReleaseDeferredFiuuVtNativeState, nativeCleanupKey, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt, vtRecoveryRetry]);
 
 	useEffect(() => {
 		if (!open || !storageKey || qrPayment) return;
@@ -2186,7 +2197,7 @@ export function PaymentDialog({
        paymentId,
       );
       toast.success('Bayaran terdahulu disahkan. Resit dipulihkan tanpa menghantar SALE kedua.');
-      onSuccess(response.result);
+      showFiuuVtReceipt(paymentId, response.result);
       return retired ? 'RETIRED_CURRENT_CART' : 'CLEAN_FOR_NEW_CART';
      }
      if (currentCartMatchesPayment) {
@@ -2284,7 +2295,7 @@ export function PaymentDialog({
   } finally {
    setCheckingQrStatus(false);
   }
- }, [beginFiuuVtCallbackDrain, branchId, captureFiuuVtFinalizationSeal, currentCartMatchesFiuuVtRetirementLatch, currentFiuuVtPaymentFingerprint, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onSuccess, open, qrPayment, readActiveFiuuVtResult, releaseFiuuVtNativeState, removeStoredQrPaymentFor, retireCurrentFiuuVtCart, retireCurrentFiuuVtCartForPendingRelease, scheduleFiuuVtRecoveryRetry, shift, storageKey, storeActiveQrPayment, total]);
+ }, [beginFiuuVtCallbackDrain, branchId, captureFiuuVtFinalizationSeal, currentCartMatchesFiuuVtRetirementLatch, currentFiuuVtPaymentFingerprint, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, open, qrPayment, readActiveFiuuVtResult, releaseFiuuVtNativeState, removeStoredQrPaymentFor, retireCurrentFiuuVtCart, retireCurrentFiuuVtCartForPendingRelease, scheduleFiuuVtRecoveryRetry, shift, showFiuuVtReceipt, storageKey, storeActiveQrPayment, total]);
 
  const returnFromOriginalQr = useCallback(() => {
   if (!qrPayment?.recoveryOnly || checkingQrStatus || loading || vtCallbackDrainInProgress
@@ -2400,7 +2411,7 @@ export function PaymentDialog({
 
   let receiptPresented = false;
   try {
-   onSuccess(receipt);
+   showFiuuVtReceipt(activePayment.id, receipt);
    receiptPresented = true;
   } finally {
    if (receiptPresented) {
@@ -2409,7 +2420,7 @@ export function PaymentDialog({
    queueMicrotask(() => void drainAndReleaseDeferredFiuuVtNativeState(orderId));
   }
   return true;
- }, [activeQrPaymentMatchesCurrentCart, deferredFinalizationKey, drainAndReleaseDeferredFiuuVtNativeState, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, onSuccess, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCartForPendingRelease]);
+ }, [activeQrPaymentMatchesCurrentCart, deferredFinalizationKey, drainAndReleaseDeferredFiuuVtNativeState, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCartForPendingRelease, showFiuuVtReceipt]);
 
  const reconcileQrPayment = useCallback(async (activePayment: ActiveQrPayment, manual = false) => {
   if (manual) setCheckingQrStatus(true);
@@ -2550,7 +2561,8 @@ export function PaymentDialog({
     resetPaymentForm();
     dialogOpenRef.current = false;
     onOpenChange(false);
-    onSuccess(response.result);
+    if (activePayment.integration === 'vt_app') showFiuuVtReceipt(activePayment.id, response.result);
+    else onSuccess(response.result);
     return status;
    }
    if (status === 'EXPIRED' || status === 'FAILED' || status === 'CANCELLED') {
@@ -2612,9 +2624,10 @@ export function PaymentDialog({
   } finally {
    if (manual) setCheckingQrStatus(false);
   }
- }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, onSuccess, readActiveFiuuVtResult, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCart, scheduleFiuuVtRecoveryRetry]);
+ }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, onSuccess, readActiveFiuuVtResult, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCart, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt]);
 
  const processFiuuVtResult = useCallback(async (result: FiuuVtNativeCallbackResult) => {
+  const webReceivedAt = Date.now();
   const callbackPaymentId = paymentIdFromFiuuVtOrderId(result.orderId);
   if (!callbackPaymentId) {
    setQrPollError('Callback Fiuu VT tidak mempunyai nombor pesanan RKJ One yang sah.');
@@ -2710,7 +2723,23 @@ export function PaymentDialog({
   };
 
   try {
-   const response = await submitFiuuVtResult(callbackPaymentId, result);
+   const { nativeReceivedAt, ...callback } = result;
+   const response = await submitFiuuVtResult(callbackPaymentId, callback);
+   if (receiptTimingEnabled && isActivePayment
+    && matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, callbackPaymentId, result.orderId)
+    && response.next_action === 'AUTO_CONFIRMATION'
+    && !isFiuuVtErrorResult(result) && result.opType === 'STATUS' && result.status === '00'
+    && vtReceiptTimingRef.current?.paymentId !== callbackPaymentId) {
+    vtReceiptTimingRef.current = {
+     paymentId: callbackPaymentId,
+     status: {
+      attemptId: result.callbackAttemptId,
+      nativeReceivedAt: nativeReceivedAt ?? null,
+      webReceivedAt,
+      resultAcceptedAt: Date.now(),
+     },
+    };
+   }
    // The native queue is cleared only after the server durably accepts the exact
    // one-time callback. A network failure therefore remains safely retryable.
     await acknowledgeResult();
@@ -3026,7 +3055,7 @@ export function PaymentDialog({
      });
    }
   }
- }, [beginFiuuVtCallbackDrain, nativeCleanupKey, readActiveFiuuVtResult, reconcileQrPayment, scheduleFiuuVtRecoveryRetry]);
+ }, [beginFiuuVtCallbackDrain, nativeCleanupKey, readActiveFiuuVtResult, receiptTimingEnabled, reconcileQrPayment, scheduleFiuuVtRecoveryRetry]);
 
  useEffect(() => {
   processFiuuVtResultRef.current = processFiuuVtResult;
@@ -3219,10 +3248,10 @@ export function PaymentDialog({
    vtPendingReceiptAfterReleaseRef.current.delete(activePayment.id);
    if (receipt) {
     toast.success('Bayaran disahkan. Resit dipulihkan tanpa menghantar SALE kedua.');
-    onSuccess(receipt);
+    showFiuuVtReceipt(activePayment.id, receipt);
    }
    return outcome;
-  }, [branchId, captureFiuuVtFinalizationSeal, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onSuccess, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry]);
+  }, [branchId, captureFiuuVtFinalizationSeal, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt]);
 
   const runActiveQrStatusCheck = useCallback(async (forceProviderStatus = true, cashierRequested = false) => {
   if (!qrPayment) return;
@@ -3900,7 +3929,7 @@ export function PaymentDialog({
     resetPaymentForm();
     dialogOpenRef.current = false;
     onOpenChange(false);
-    onSuccess(receipt);
+    showFiuuVtReceipt(payment.id, receipt);
     return true;
    } catch (error) {
     const message = error instanceof Error ? error.message : 'Bayaran Fiuu VT gagal disahkan.';
@@ -3911,7 +3940,7 @@ export function PaymentDialog({
     setLoading(false);
    }
   });
- }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, isFiuuVtFinalizationSealValid, onOpenChange, onSuccess, qrPayment, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm]);
+ }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, isFiuuVtFinalizationSealValid, onOpenChange, qrPayment, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, showFiuuVtReceipt]);
 
  useEffect(() => {
   if (!open || vtReviewRequired || vtCallbackDrainInProgress || qrStatus !== 'REPORTED'

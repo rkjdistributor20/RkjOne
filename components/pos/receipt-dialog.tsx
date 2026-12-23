@@ -5,6 +5,7 @@ import { Loader2, Printer, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRM } from '@/lib/pos/utils';
 import { receiptMytTime } from '@/lib/pos/receipt-format';
+import { afterVisibleReceiptFrame, type FiuuVtReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import type { SaleResult } from '@/lib/pos/types';
 import { openReceiptCashDrawer, printReceiptDirect, type ReceiptPrinterStatus } from '@/lib/pos/receipt-printer-client';
 import { ReceiptPrinterSettings } from '@/components/pos/receipt-printer-settings';
@@ -17,15 +18,40 @@ interface ReceiptDialogProps {
  onOpenChange: (open: boolean) => void;
  receipt: SaleResult | null;
  branchName?: string;
+ timing?: FiuuVtReceiptTiming;
 }
 
-export function ReceiptDialog({ open, onOpenChange, receipt, branchName }: ReceiptDialogProps) {
+export function ReceiptDialog({ open, onOpenChange, receipt, branchName, timing }: ReceiptDialogProps) {
  const [printerStatus, setPrinterStatus] = useState<ReceiptPrinterStatus | null>(null);
  const [printing, setPrinting] = useState(false);
  const [printerSetupRequest, setPrinterSetupRequest] = useState(0);
  const [autoPrintState, setAutoPrintState] = useState<'idle' | 'printing' | 'printed' | 'failed'>('idle');
  const autoAttemptedKeyRef = useRef<string | null>(null);
  const drawerAttemptedKeyRef = useRef<string | null>(null);
+ const receiptNumberRef = useRef<HTMLParagraphElement>(null);
+ const measuredPaymentRef = useRef<string | null>(null);
+
+ useEffect(() => {
+  if (!open || !receipt || !timing || measuredPaymentRef.current === timing.paymentId) return;
+  return afterVisibleReceiptFrame(() => {
+   const number = receiptNumberRef.current;
+   if (!number || document.visibilityState !== 'visible') return false;
+   const box = number.getBoundingClientRect();
+   return box.width > 0 && box.height > 0
+    && number.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  }, () => {
+   measuredPaymentRef.current = timing.paymentId;
+   const visibleAt = Date.now();
+   window.setTimeout(() => {
+    void fetch(`/api/pos/qr-payments/${encodeURIComponent(timing.paymentId)}/vt-receipt-timing`, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     keepalive: true,
+     body: JSON.stringify({ handedOffAt: timing.handedOffAt, visibleAt, status: timing.status }),
+    }).catch(() => undefined);
+   }, 0);
+  });
+ }, [open, receipt, timing]);
 
  const receiptKey = useMemo(
   () => receipt ? `${receipt.transaction_number}:${receipt.receipt_number}` : null,
@@ -167,7 +193,7 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName }: Recei
      <div className="text-center">
       <p className="font-bold">ROTI KAYA JUNUS</p>
       <p className="text-xs text-muted-foreground">{branchName}</p>
-      <p className="text-xs">{receipt.receipt_number}</p>
+      <p className="text-xs" ref={receiptNumberRef}>{receipt.receipt_number}</p>
       <p className="text-xs">{receipt.transaction_number}</p>
       {soldAt && <p className="text-xs">{soldAt}</p>}
      </div>

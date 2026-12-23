@@ -56,7 +56,8 @@ export type FiuuVtAcknowledgementOptions = {
 };
 
 export type FiuuVtNativeCallbackResult = FiuuVtCallbackResult
- & FiuuVtNativeCallbackIdentity;
+ & FiuuVtNativeCallbackIdentity
+ & { nativeReceivedAt?: number };
 
 type FiuuVtPlugin = {
  getStatus(): Promise<FiuuVtNativeStatus>;
@@ -435,8 +436,12 @@ export async function acknowledgeFiuuVtError(
 
 export async function readPendingFiuuVtResult(): Promise<FiuuVtNativeCallbackResult | null> {
  if (!supportsFiuuVtApp()) return null;
- const { result } = await nativeCallWithDeadline(() => NativeFiuuVt.getPendingResult());
- return result ? parseNativeCallbackResult(result) : null;
+ const { result, receivedAt } = await nativeCallWithDeadline(() => NativeFiuuVt.getPendingResult());
+ if (!result) return null;
+ const parsed = parseNativeCallbackResult(result);
+ return typeof receivedAt === 'number' && Number.isSafeInteger(receivedAt) && receivedAt > 0
+  ? { ...parsed, nativeReceivedAt: receivedAt }
+  : parsed;
 }
 
 export async function clearPendingFiuuVtResult(

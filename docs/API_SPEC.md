@@ -363,6 +363,22 @@ Finance/HQ review and cannot affect the next customer's basket.
 
 Requires the same authenticated official device and a fresh matching STATUS `00` result. The client invokes it automatically; a visible retry remains available only for interrupted recovery. It invokes a service-role-only, row-locked RPC that creates at most one sale, receipt and stock movement. This is automatic operational confirmation, not cryptographic proof from Fiuu.
 
+### POST `/api/pos/qr-payments/[paymentId]/vt-receipt-timing`
+
+Best-effort pilot for BR019 and BR034. The receipt dialog reports the
+checkout handoff and first visible receipt frame in device epoch milliseconds.
+When the same WebView observed the accepted STATUS, it adds the exact attempt
+ID, WebView receipt time, server acknowledgement time as observed by the
+WebView, and Android queue receipt time if the native bridge provided one.
+Recovery or app reload can leave these optional stages unobserved. The caller
+must be the original authenticated cashier on the same enrolled tablet. The
+server requires a linked PAID sale outside HQ review, verifies the exact
+successful STATUS attempt when provided, and emits one structured runtime log
+per accepted report. No payment, device heartbeat, receipt or stock rows are
+written. Deduplicate analysis by payment ID and web release. Cross-clock
+intervals require validated tablet clock alignment. Provider customer-paid
+time and physical printing are outside these measurements.
+
 ### GET `/api/cron/fiuu-vt-recover`
 
 Vercel Cron entry point for one-minute server recovery of durable VT `REPORTED`

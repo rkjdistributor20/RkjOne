@@ -295,8 +295,8 @@ describe('Fiuu VT cashier release safety contract', () => {
   expect(helper).toContain('preserveDeferredFiuuVtFinalization(deferredFinalizationKey');
   expect(helper).toContain('retireCurrentFiuuVtCartForPendingRelease(activePayment.id, orderId)');
   expect(helper).toContain('removeStoredQrPaymentFor(activePayment.id)');
-  expect(helper).toContain('onSuccess(receipt)');
-  expect(helper.indexOf('onSuccess(receipt)'))
+  expect(helper).toContain('showFiuuVtReceipt(activePayment.id, receipt)');
+  expect(helper.indexOf('showFiuuVtReceipt(activePayment.id, receipt)'))
    .toBeLessThan(helper.indexOf('removeDeferredFiuuVtFinalization(deferredFinalizationKey)'));
   expect(helper).toContain('queueMicrotask(() => void drainAndReleaseDeferredFiuuVtNativeState(orderId))');
   expect(reconcile).toContain("if (!finalizationAllowed && status === 'REPORTED')");
@@ -416,7 +416,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   expect(recovery).toContain('Troli asal ditutup; rekod bayaran kekal disimpan');
   expect(recovery).toContain("return 'CLEAN_FOR_NEW_CART';");
   expect(recovery).toContain("payment.status === 'PAID' && currentCartMatchesPayment && !response.result");
-  expect(recovery).toContain('onSuccess(response.result)');
+  expect(recovery).toContain('showFiuuVtReceipt(paymentId, response.result)');
   expect(recovery).toContain("return 'RETIRED_CURRENT_CART';");
   expect(release).toContain('await clearPendingFiuuVtResult(\n    orderId,');
   expect(release).toContain('allowReviewedRecovery');
@@ -734,7 +734,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   expect(activeStatus).toContain('confirmFiuuVtPayment(activePayment.id)');
   expect(activeStatus).toContain('let receipt = serverResponse.result');
   expect(activeStatus).toContain('!confirmation.result');
-  expect(activeStatus).toContain('onSuccess(receipt)');
+  expect(activeStatus).toContain('showFiuuVtReceipt(activePayment.id, receipt)');
   expect(activeStatus).not.toContain('vtReviewRequiredRef.current = true');
   expect(activeStatus).toContain('cartFingerprint: activePayment.cartFingerprint');
   expect(activeStatus).toContain("if (outcome === 'CART_RETIRED_RELEASE_PENDING')");
@@ -806,7 +806,7 @@ describe('Fiuu VT cashier release safety contract', () => {
    .toBeLessThan(retirement.indexOf('clearCart();'));
   expect(retirement).toContain('vtCartRetiredPendingReleaseRef.current.add(paymentId)');
   expect(deferred).toContain('vtPendingReceiptAfterReleaseRef.current.get(paymentId)');
-  expect(deferred).toContain('onSuccess(receipt)');
+  expect(deferred).toContain('showFiuuVtReceipt(paymentId, receipt)');
  });
 
  it('persists deferred finalization before clearing the cart and restores it after reload', () => {
@@ -818,7 +818,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   const deferredStart = paymentDialog.indexOf('const retryDeferredCleanup');
   const deferredEnd = paymentDialog.indexOf('useEffect(() => {', deferredStart);
   const deferred = paymentDialog.slice(deferredStart, deferredEnd);
-  const successIndex = deferred.indexOf('onSuccess(receipt)');
+  const successIndex = deferred.indexOf('showFiuuVtReceipt(paymentId, receipt)');
   const markerRemovalIndex = deferred.indexOf(
    'removeDeferredFiuuVtFinalization(deferredFinalizationKey)',
   );
@@ -914,7 +914,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   const processStart = paymentDialog.indexOf('const processFiuuVtResult = useCallback');
   const processEnd = paymentDialog.indexOf('processFiuuVtResultRef.current = processFiuuVtResult', processStart);
   const process = paymentDialog.slice(processStart, processEnd);
-  const submitIndex = process.indexOf('submitFiuuVtResult(callbackPaymentId, result)');
+  const submitIndex = process.indexOf('submitFiuuVtResult(callbackPaymentId, callback)');
   const ackIndex = process.indexOf('await acknowledgeResult();');
 
   expect(submitIndex).toBeGreaterThan(-1);
