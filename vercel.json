@@ -1,5 +1,10 @@
 {
  "framework": "nextjs",
+ "functions": {
+  "app/api/pos/qr-payments/**/vt-attempt/route.ts": { "regions": ["syd1"] },
+  "app/api/pos/qr-payments/**/vt-result/route.ts": { "regions": ["syd1"] },
+  "app/api/pos/qr-payments/**/vt-confirm/route.ts": { "regions": ["syd1"] }
+ },
  "crons": [
   {
    "path": "/api/cron/fiuu-vt-recover",

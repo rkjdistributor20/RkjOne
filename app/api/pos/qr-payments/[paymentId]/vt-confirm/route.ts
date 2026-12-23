@@ -24,6 +24,7 @@ export async function POST(
  request: Request,
  context: { params: Promise<{ paymentId: string }> },
 ) {
+ const startedAt = Date.now();
  const limited = enforceRateLimit(request, {
   key: 'pos-fiuu-vt-confirm',
   limit: 12,
@@ -131,5 +132,9 @@ export async function POST(
    { status: 409 },
   );
  }
+ console.info('[pos-fiuu-vt] confirmation_timing', {
+  region: process.env.VERCEL_REGION ?? 'local',
+  elapsedMs: Date.now() - startedAt,
+ });
  return NextResponse.json({ payment: { id: payment.id, status: 'PAID' }, result: receipt });
 }
