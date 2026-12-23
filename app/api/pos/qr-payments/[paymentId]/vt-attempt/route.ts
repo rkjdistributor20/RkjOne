@@ -604,7 +604,9 @@ export async function PATCH(
 
  try {
   await assertCanAccessPosBranch(service, profile, payment.branch_id);
-  const device = await assertOfficialPosDevice(profile, payment.branch_id);
+  // The reservation records the device heartbeat. Revalidate the device
+  // on this acknowledgement without writing the same heartbeat again.
+  const device = await assertOfficialPosDevice(profile, payment.branch_id, { recordSeen: false });
   if (nativeReleaseMutation) {
    const openShiftId = await getOpenPosBranchShiftId(service, profile, payment.branch_id);
    await assertActivePosShiftMember(service, profile, openShiftId, payment.branch_id);

@@ -49,8 +49,10 @@ export async function POST(
 
  try {
   await assertCanAccessPosBranch(admin, profile, payment.branch_id);
-  const device = await assertOfficialPosDevice(profile, payment.branch_id);
-  await assertActivePosShiftMember(admin, profile, payment.shift_id, payment.branch_id);
+  const [device] = await Promise.all([
+   assertOfficialPosDevice(profile, payment.branch_id, { recordSeen: false }),
+   assertActivePosShiftMember(admin, profile, payment.shift_id, payment.branch_id),
+  ]);
   const salePayload = jsonRecord(payment.sale_payload);
   const deviceBranchCode = normalizeFiuuVtBranchCode(device.branchCode);
   const paymentBranchCode = normalizeFiuuVtBranchCode(salePayload?.fiuu_branch_code);

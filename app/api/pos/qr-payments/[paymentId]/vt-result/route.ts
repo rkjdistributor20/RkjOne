@@ -288,7 +288,7 @@ export async function POST(
 
  try {
   await assertCanAccessPosBranch(service, profile, payment.branch_id);
-  const device = await assertOfficialPosDevice(profile, payment.branch_id);
+  const device = await assertOfficialPosDevice(profile, payment.branch_id, { recordSeen: false });
   const nativeReleaseStatusCandidate = result.opType === 'STATUS' && (
    (payment.status === 'PENDING' && !payment.fiuu_vt_review_required)
    || (payment.status === 'QUARANTINED' && payment.fiuu_vt_review_required)

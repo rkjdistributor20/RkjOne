@@ -615,6 +615,8 @@ describe('Fiuu VT one-time callback reconciliation', () => {
 
   const response = await invoke(callback('STATUS', '00'));
 
+  expect(mocks.assertOfficialPosDevice).toHaveBeenCalledWith(expect.anything(), expect.any(String), { recordSeen: false });
+
   expect(await response.json()).toMatchObject({
    payment: { status: 'REPORTED' },
    next_action: 'AUTO_CONFIRMATION',
