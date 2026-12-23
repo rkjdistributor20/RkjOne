@@ -52,7 +52,7 @@ export async function readLiveOperations(client: SupabaseClient, profile: Profil
   .order('branch_code');
  const [branches, qr] = await Promise.all([
   (scope ? query.in('id', scope) : query).returns<Branch[]>(),
-  profile.role === 'OPERATION_MANAGER' ? null : client.rpc('read_management_qr_position'),
+  client.rpc('read_management_qr_position'),
  ]);
  if (branches.error) throw new Error('Status cawangan tidak tersedia');
  const ids = branches.data.flatMap(branch => branch.opened.map(shift => shift.id));
@@ -77,8 +77,7 @@ export async function readLiveOperations(client: SupabaseClient, profile: Profil
    .filter(member => member.shift_id === open.id && member.branch_id === branch.id)
    .map(member => {
     const log = (away.data ?? []).find(row => row.shift_id === open.id && row.branch_id === branch.id && row.staff_profile_id === member.profile_id);
-    return { name: member.full_name, awaySince: log?.left_at ?? null,
-     reason: profile.role === 'ADMIN' || profile.role === 'SUPER_ADMIN' ? log?.reason ?? null : null };
+    return { name: member.full_name, awaySince: log?.left_at ?? null, reason: log?.reason ?? null };
    }) : null;
   return { id: branch.id, code: branch.branch_code, name: branch.branch_name, region: branch.region?.name ?? 'Kawasan belum ditetapkan',
    shift: open ? {id:open.id, number:open.shift_number, openedAt:open.opened_at} : null,

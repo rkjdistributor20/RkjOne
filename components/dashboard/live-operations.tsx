@@ -183,6 +183,9 @@ export function LiveOperations({ branchIds, role }: {branchIds?:string[];role:st
        {row.lastClose&&<p>Tutup terakhir · {time(row.lastClose.at)}</p>}
        {row.lastClose && variance(row)!==null && <p>Jangkaan {formatRM(row.lastClose.expected!)} · Kiraan {formatRM(row.lastClose.counted!)} · Beza {formatRM(variance(row)!)}</p>}
        {row.blockedQr===null?<p>Semakan kedudukan QR tidak tersedia.</p>:<p>QR aktif {row.activeQr??'—'} · Sekatan lama {row.blockedQr} · Dalam semakan HQ {row.hqQr??'—'} · <Link className="underline" href={`/reports?branch_id=${row.id}&tab=actions`}>Laporan POS</Link></p>}
+       {Boolean(row.activeQr)&&<p className="text-muted-foreground">Bayaran aktif · Semak status transaksi asal sebelum mengenakan caj semula.</p>}
+       {Boolean(row.blockedQr)&&<p className="text-muted-foreground">Sekatan lama · Jika tiada bayaran aktif di kaunter, rujuk HQ dengan nombor pesanan sebelum menutup syif.</p>}
+       {Boolean(row.hqQr)&&<p className="text-muted-foreground">Dalam semakan HQ · Semak bukti penyedia melalui aliran penyelarasan QR.</p>}
        <div className="flex flex-wrap items-center gap-2"><BranchPosDetails branchId={row.id} branchName={`${row.code} · ${row.name}`}/>
         {row.lastClose&&<ClosedShiftDetailsButton branchId={row.id} shiftId={row.lastClose.id} number={row.lastClose.number}/>}
         <Link href={approvalsLink({branch:row.id})} className="inline-flex min-h-10 items-center gap-1 underline"><Activity className="size-4" aria-hidden/>Kelulusan cawangan</Link></div>
