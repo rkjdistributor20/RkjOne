@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
-import { checkoutCartSnapshot, checkoutReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
+import { checkoutCartSnapshot, checkoutReceipt, readConfirmedFiuuVtReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
 import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
 import { Banknote, QrCode, Split, Delete, CheckCircle2, Clock3, LoaderCircle, RefreshCw } from 'lucide-react';
@@ -3869,16 +3869,12 @@ export function PaymentDialog({
    setLoading(true);
    setQrPollError(null);
    try {
-    const response = await confirmFiuuVtPayment(payment.id);
-    if (response.payment.id !== payment.id || response.payment.status !== 'PAID') return false;
-    let receipt = response.result;
-    if (!receipt) {
-     const current = await fetchPosQrPayment(payment.id);
-     if (current.payment.id === payment.id && current.payment.status === 'PAID' && !current.payment.fiuu_vt_review_required) {
-      receipt = current.result ?? undefined;
-     }
-    }
-    if (!receipt) throw new Error('Bayaran disahkan tetapi resit belum tersedia. Semak status semula.');
+    const receipt = await readConfirmedFiuuVtReceipt(
+     payment.id,
+     orderId,
+     () => confirmFiuuVtPayment(payment.id),
+     () => fetchPosQrPayment(payment.id),
+    );
     if (!isFiuuVtFinalizationSealValid(finalizationSeal)) {
      setQrStatus('PENDING');
      setQrPollError('Bayaran diterima, tetapi callback lewat sedang disahkan sebelum resit dipaparkan.');

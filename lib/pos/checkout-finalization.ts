@@ -1,4 +1,5 @@
 import type { CartItem, CreateSalePayload, SaleResult } from './types';
+import { ClientJsonError } from '@/lib/client/fetch-json';
 
 type CheckoutCart = {
  branchId: string | null;
@@ -21,6 +22,52 @@ export function runCheckoutSingleFlight<Result>(
  });
  inFlight.set(paymentId, pending);
  return pending;
+}
+
+type ConfirmedQrResponse = {
+ payment: { id: string; status: string };
+ result?: SaleResult | null;
+};
+
+type StoredFiuuVtReceipt = ConfirmedQrResponse & {
+ payment: ConfirmedQrResponse['payment'] & {
+  provider: string;
+  provider_order_id: string | null;
+  transaction_id: string | null;
+  fiuu_vt_review_required: boolean;
+ };
+};
+
+/** An interrupted response can leave a committed sale. Read before retrying. */
+export async function readConfirmedFiuuVtReceipt(
+ paymentId: string,
+ orderId: string,
+ confirm: () => Promise<ConfirmedQrResponse>,
+ read: () => Promise<StoredFiuuVtReceipt>,
+): Promise<SaleResult> {
+ let confirmationError: unknown;
+ let response: ConfirmedQrResponse | undefined;
+ try {
+  response = await confirm();
+ } catch (error) {
+  if (error instanceof ClientJsonError && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+  confirmationError = error;
+ }
+ if (response?.payment.id === paymentId && response.payment.status === 'PAID' && response.result?.transaction_id) {
+  return response.result;
+ }
+
+ try {
+  const { payment, result } = await read();
+  if (payment.id === paymentId && payment.provider === 'fiuu_vt' && payment.provider_order_id === orderId
+   && payment.status === 'PAID' && !payment.fiuu_vt_review_required
+   && payment.transaction_id && result?.transaction_id === payment.transaction_id) {
+   return result;
+  }
+ } catch (error) {
+  throw confirmationError ?? error;
+ }
+ throw confirmationError ?? new Error('Bayaran disahkan tetapi resit belum tersedia. Semak status semula.');
 }
 
 // A known active QR must not become an offline CASH sale after the create key
