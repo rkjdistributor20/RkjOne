@@ -484,3 +484,10 @@ Current review findings to fix before UI/external integration:
 - Compare an active `SUPER_ADMIN` with and without group-owner metadata. Verify that presentation varies and signed-in scope is unchanged.
 - Verify the monthly MYT summary, branch uniqueness, scoped drill-down, dashboard return filters, pending approvals and unread notifications.
 - Verify desktop and tablet layout, separate unavailable and empty data states, and no out-of-tenant QR rows.
+# Pusat Kawalan operasi
+
+- Sahkan skop AM, OM, Owner dan Admin Utama dengan rekod, penapis dan pautan terus. Uji dua AM pada cawangan sama dan pastikan kiraan cawangan tidak berganda.
+- Uji keluar sementara, kembali, pengganti, syif tamat, respons terputus dan perubahan serentak. Semak bahawa aliran kehadiran dan kiraan gaji kekal berfungsi.
+- Uji minta maklumat, balas, eskalasi, keputusan semasa menunggu jawapan, tindakan serentak, penerima di luar skop dan ketikan atau percubaan semula.
+- Uji desktop, tablet potret dan landskap dengan data contoh. Sahkan transaksi produksi melalui bacaan sahaja.
+

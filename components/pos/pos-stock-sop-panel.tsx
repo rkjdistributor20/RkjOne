@@ -2,6 +2,7 @@
 
 import { MYT_ZONE, mytDate } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ClientJsonError } from '@/lib/client/fetch-json';
 import { toast } from 'sonner';
 import {
  AlertTriangle,
@@ -760,14 +761,22 @@ export function PosStockSopPanel({
  }
 
  async function handleLeaveStart() {
+ if (savingId === 'leave-start') return;
  setSavingId('leave-start');
  try {
- await startPosPresenceLeave({
+ const details = {
  branch_id: branchId,
  shift_id: data?.sopStatus?.shift_id ?? undefined,
  reason: presenceReason,
  notes: presenceNotes || undefined,
- });
+ };
+ try {
+  await startPosPresenceLeave(details);
+ } catch (error) {
+  if (!(error instanceof ClientJsonError) || (error.data as {code?: string}|null)?.code !== 'POS_COVER_UNCONFIRMED') throw error;
+  if (!window.confirm(`${error.message} Teruskan rekod keluar sementara?`)) return;
+  await startPosPresenceLeave({...details, acknowledge_no_cover:true});
+ }
  toast.success('Keluar kiosk direkod. Tekan kembali sebaik staf masuk semula.');
  setPresenceNotes('');
  await loadData();
@@ -1135,7 +1144,7 @@ export function PosStockSopPanel({
  <Brain className="h-5 w-5 text-amber-600" />
  </div>
  <div className="min-w-0 flex-1">
- <h3 className="font-bold">AI kawal staf di POS</h3>
+ <h3 className="font-bold">Status bertugas di kaunter</h3>
  <p className="text-sm text-muted-foreground">
  Rehat/makan/solat/tandas digabung maksimum 1 jam sehari. Ambil stok tidak dipotong.
  </p>
@@ -1206,7 +1215,7 @@ export function PosStockSopPanel({
  <Input
  value={presenceNotes}
  onChange={(e) => setPresenceNotes(e.target.value)}
- placeholder="Contoh: solat zohor / ambil stok di HQ"
+ placeholder="Catatan pilihan"
  />
  </div>
  </div>
@@ -1220,7 +1229,7 @@ export function PosStockSopPanel({
  disabled={savingId === 'leave-start'}
  >
  <LogOut className="mr-2 h-4 w-4" />
- {savingId === 'leave-start' ? 'Merekod...' : 'Rekod keluar kiosk'}
+ {savingId === 'leave-start' ? 'Merekod...' : 'Keluar sementara'}
  </Button>
  </div>
  )}

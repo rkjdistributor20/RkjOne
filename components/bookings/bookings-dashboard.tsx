@@ -17,7 +17,7 @@ import {
  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createBooking, fetchBookings } from '@/lib/bookings/api';
+import { createBooking, fetchBooking, fetchBookings } from '@/lib/bookings/api';
 import type { BookingFormPayload, BookingPriority, BookingRecord, BookingType } from '@/lib/bookings/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -363,7 +363,7 @@ function CreateBookingDialog({
  </Dialog>);
 }
 
-export function BookingsDashboard() {
+export function BookingsDashboard({bookingId}: {bookingId?:string} = {}) {
  const [bookings, setBookings] = useState<BookingRecord[]>([]);
  const [branches, setBranches] = useState<BranchOption[]>([]);
  const [loading, setLoading] = useState(true);
@@ -377,7 +377,7 @@ export function BookingsDashboard() {
  setLoading(true);
  try {
  const [bookingData, branchData] = await Promise.all([
- fetchBookings({
+ bookingId ? fetchBooking(bookingId).then(({booking})=>({bookings:[booking]})) : fetchBookings({
  status: statusFilter === 'ALL' ? undefined : statusFilter,
  branch_id: branchFilter === 'ALL' ? undefined : branchFilter,
  limit: 100,
@@ -387,11 +387,12 @@ export function BookingsDashboard() {
  setBookings(bookingData.bookings);
  setBranches(branchData.branches);
  } catch (error) {
+ setBookings([]);
  toast.error(error instanceof Error ? error.message : 'Gagal memuatkan jadual operasi');
  } finally {
  setLoading(false);
  }
- }, [branchFilter, statusFilter]);
+ }, [bookingId, branchFilter, statusFilter]);
 
  useEffect(() => {
  const timer = window.setTimeout(() => {

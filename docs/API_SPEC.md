@@ -743,3 +743,10 @@ tablet activation, or settlement. Unknown counts remain null.
 
 - `read_management_qr_position()` returns aggregate QR counts for active HQ profiles within their tenant. AM reads continue to require branch grants. The existing AM RPC name remains available.
 - Reports and approvals accept a validated dashboard return URL containing the HQ area, branch and period filters.
+# Pusat Kawalan operasi dan susulan kelulusan
+
+- `GET /api/operations/live` memberikan masa semakan dan keadaan syif POS, anggota syif, rekod sementara dan kedudukan QR yang tersedia. Skop dikenakan semula di pelayan. Nilai `null` membezakan data yang belum dapat disahkan daripada nilai sifar.
+- `GET /api/approvals?status=PENDING&branch=<uuid>&area=<name>&request=<uuid>` memberikan senarai kelulusan, bukti angka yang tersedia, jejak semakan dan penanda `mine`. Penapis pilihan tidak mengubah skop akses.
+- `POST /api/approvals/<uuid>/review` menerima `eventId`, `action`, `note` dan `recipient` untuk eskalasi. Tindakan disokong ialah `REVIEW`, `REQUEST_INFO`, `REPLY` dan `ESCALATE`. Jejak dan notifikasi direkod dalam transaksi yang sama. Gunakan `eventId` yang sama ketika mencuba semula permintaan yang sama.
+- Permintaan maklumat menghentikan keputusan sementara sehingga pemohon menjawab. Eskalasi menyerahkan rekod kepada penerima HQ yang dipilih. Keputusan kewangan menggunakan proses kelulusan sedia ada.
+

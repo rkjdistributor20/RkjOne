@@ -13,7 +13,9 @@ export async function POST(
  const body = await request.json().catch(() => ({}));
  const supabase = await createClient();
 
- const { data, error } = await inventoryRpc(supabase, 'resolve_approval_request', {
+ const { data, error } = profile.role==='OPERATION_MANAGER'
+  ? await inventoryRpc(supabase,'resolve_om_am_approval',{p_id:id,p_action:'REJECT',p_reason:body.reason??null})
+  : await inventoryRpc(supabase, 'resolve_approval_request', {
  p_request_id: id,
  p_action: 'REJECT',
  p_reason: body.reason ?? null,

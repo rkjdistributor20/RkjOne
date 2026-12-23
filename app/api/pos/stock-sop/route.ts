@@ -7,6 +7,7 @@ import { getCurrentProfile } from '@/lib/auth/session';
 import { RKJ_MANUFACTURING_OWN_PRODUCT_CODES } from '@/lib/stock/catalog';
 import {
  assertCanAccessPosBranch,
+ assertActivePosShiftMember,
  posAccessErrorStatus,
 } from '@/lib/pos/access';
 import { assertOfficialPosDevice } from '@/lib/pos/device-auth';
@@ -662,16 +663,20 @@ export async function POST(request: Request) {
  }
 
  if (action === 'leave_start') {
- const shiftId = body.shift_id ?? await getOpenShiftId(supabase, branchId);
- if (!shiftId) {
+ const shiftId = await getOpenShiftId(supabase, branchId);
+ if (!shiftId || (body.shift_id != null && body.shift_id !== shiftId)) {
  return NextResponse.json({ error: 'Buka syif POS dahulu sebelum rekod keluar kiosk' }, { status: 400 });
  }
- const { data, error } = await inventoryRpc(supabase, 'pos_staff_leave_start', {
+ await assertActivePosShiftMember(supabase, profile, shiftId, branchId);
+ const { data, error } = await inventoryRpc(supabase, 'start_current_pos_staff_leave', {
  p_branch_id: branchId,
  p_shift_id: shiftId,
  p_reason: body.reason ?? 'OTHER',
  p_notes: body.notes ?? null,
+ p_acknowledge_no_cover:body.acknowledge_no_cover===true,
  });
+ if (error?.code==='PT409') return NextResponse.json({code:'POS_COVER_UNCONFIRMED',error:error.message},{status:409});
+ if (error?.code==='42501') return NextResponse.json({error:error.message},{status:403});
  if (error) throw new Error(error.message);
  return NextResponse.json({ result: data });
  }
@@ -697,7 +702,7 @@ export async function POST(request: Request) {
  { status: 403 });
  }
 
- const { data, error } = await inventoryRpc(supabase, 'pos_staff_leave_return', {
+ const { data, error } = await inventoryRpc(supabase, 'return_current_pos_staff_leave', {
  p_presence_id: body.presence_id,
  });
  if (error) throw new Error(error.message);

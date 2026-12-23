@@ -774,6 +774,7 @@ export async function startPosPresenceLeave(payload: {
  shift_id?: string | null;
  reason: PosPresenceReason;
  notes?: string;
+ acknowledge_no_cover?: boolean;
 }) {
  return fetchJson<{ result: Record<string, unknown> }>('/api/pos/stock-sop', {
  method: 'POST',

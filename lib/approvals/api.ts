@@ -1,4 +1,4 @@
-import type { ApprovalRequest } from './types';
+import type { ApprovalRequest, ApprovalReviewAction } from './types';
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
  const res = await fetch(url, {
@@ -11,12 +11,19 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
  return data;
 }
 
-export async function fetchApprovals(status = 'PENDING', branch?: string, requestId?: string) {
+export async function fetchApprovals(status = 'PENDING', branch?: string, requestId?: string, area?:string) {
  const params = new URLSearchParams();
  if (status) params.set('status',status);
  if (branch) params.set('branch',branch);
  if (requestId) params.set('request',requestId);
- return fetchJson<{ approvals: ApprovalRequest[] }>(`/api/approvals${params.size ? `?${params}` : ''}`);
+ if (area) params.set('area',area);
+ return fetchJson<{ approvals: ApprovalRequest[];recipients?:{id:string;full_name:string}[] }>(`/api/approvals${params.size ? `?${params}` : ''}`);
+}
+
+export async function reviewApproval(id:string, eventId:string, action:ApprovalReviewAction, note:string, recipient?:string) {
+ return fetchJson<{id:string}>(`/api/approvals/${id}/review`,{
+  method:'POST',body:JSON.stringify({eventId,action,note,recipient}),
+ });
 }
 
 export async function approveRequest(id: string) {

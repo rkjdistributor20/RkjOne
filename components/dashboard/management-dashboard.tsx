@@ -7,6 +7,7 @@ import { mytDateTime } from '@/lib/myt';
 import { rankManagementBranches } from '@/lib/dashboard/management-branch-performance';
 import type { readManagementDashboard } from '@/lib/dashboard/management-data';
 import { ManagementFilters } from '@/components/dashboard/management-filters';
+import { LiveOperations } from '@/components/dashboard/live-operations';
 import { BranchPosDetails, ClosedShiftDetailsButton } from '@/components/pos/operations-details';
 import styles from './management-dashboard.module.css';
 
@@ -119,6 +120,7 @@ export function ManagementDashboard({ mode, name, data, navigation, operations }
    <span>Belum dimuatkan: {data.failures.join(', ')}.</span><a className={link} href={data.dashboardUrl}>Cuba lagi</a>
   </div>}
   {!data.invalid && <>
+   <LiveOperations role={owner?'Owner':'Admin Utama'} branchIds={data.branches.map(row=>row.id)}/>
    <dl className={styles.metricGrid} aria-label="Ringkasan prestasi">
     {summaries.map(item=><div key={item.label} className={styles.metric} data-tone={item.tone}>
      <span className={styles.metricIcon}><item.icon className="size-4" aria-hidden /></span>

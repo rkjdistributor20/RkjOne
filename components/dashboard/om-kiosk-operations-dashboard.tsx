@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LiveOperations } from '@/components/dashboard/live-operations';
 import { randomUUID } from 'node:crypto';
 import { BarChart3 } from 'lucide-react';
 import { ModuleHeader, ModuleLayout, SectionCard, formatRM } from '@/components/shared/module-ui';
@@ -145,6 +146,7 @@ export function OmKioskOperationsDashboard({
      <Link className="text-sm underline" href="/dashboard">Tetapkan semula</Link>
     </div>
    </form>}
+   <LiveOperations role="OM" branchIds={data.rows.map(row=>row.id)}/>
    {actionQueue && <section id="tindakan-am" className="scroll-mt-24 space-y-3">
     <h2 className="font-semibold">Perlu tindakan</h2>
     {actionQueue.unavailable && <p role="status" className="text-sm text-amber-700">Sebahagian rekod tindakan gagal dimuatkan.</p>}

@@ -366,3 +366,8 @@ Status key: `Todo`, `In Progress`, `Review`, `Blocked`, `Done`.
 
 - Group-owner metadata selects the Owner presentation. Admin and other super-admin profiles use the operational queue.
 - Branch financial rollups and existing workflow records remain the sources for the dashboard and its report links.
+# Pusat Kawalan operasi dan kelulusan
+
+- Status Kedai menggunakan rekod aktif syif POS dan rekod keluar sementara dalam skop. Paparan menyemak semula setiap 15 saat apabila terbuka.
+- Kelulusan menunjukkan kerja mengikut pemilik, bukti variance yang tersedia, peristiwa susulan dan eskalasi kepada penerima HQ.
+

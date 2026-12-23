@@ -50,6 +50,7 @@ import {
 import { managementView } from '@/lib/dashboard/management-view';
 import { readManagementDashboard } from '@/lib/dashboard/management-data';
 import { ManagementDashboard } from '@/components/dashboard/management-dashboard';
+import { LiveOperations } from '@/components/dashboard/live-operations';
 import { buildPermissionMap, getVisibleNavItems } from '@/lib/auth/permissions';
 import { getCompanyHrDashboard } from '@/lib/hr/company-hr';
 import {
@@ -408,8 +409,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
  insightsSummary={insightsSummary}
  context={context}
  taskNotices={taskNotices}
- commandCenter={<AmCommandCenter data={command} options={options} selected={selected} range={range}
-  kiosk={kioskOverview.branches} metrics={branchMetrics} rosters={rosterStatuses} manager={profile.full_name} />}
+ commandCenter={<><LiveOperations role="AM" branchIds={branchIds}/>
+  <AmCommandCenter data={command} options={options} selected={selected} range={range}
+   kiosk={kioskOverview.branches} metrics={branchMetrics} rosters={rosterStatuses} manager={profile.full_name} /></>}
  />);
  }
 

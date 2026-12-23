@@ -1,5 +1,6 @@
 import type { ApprovalRequest } from "@/lib/approvals/types";
 import type { UserRole } from "@/types/enums";
+import { APPROVAL_ENTITY_LABELS } from "@/lib/ui/labels";
 
 export type GovernanceTone =
   "default" | "success" | "warning" | "danger" | "info";
@@ -120,7 +121,7 @@ function ruleForEntity(
   entityType: string,
   text: string,
 ): Omit<ExceptionGovernance, "ageLabel" | "overdue" | "dueSoon"> {
-  const normalized = `${entityType} ${text}`.toUpperCase();
+  const normalized = Object.hasOwn(APPROVAL_ENTITY_LABELS,entityType) ? "" : text.toUpperCase();
 
   if (
     entityType === "STOCK_TRANSFER" ||
