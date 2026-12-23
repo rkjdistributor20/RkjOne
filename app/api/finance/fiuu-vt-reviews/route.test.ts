@@ -114,12 +114,39 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
   expect(awaitingQuery.eq).toHaveBeenCalledWith('status', 'PENDING');
   expect(awaitingQuery.eq).toHaveBeenCalledWith('fiuu_vt_review_required', false);
   expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining(
-   'and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.',
+   'and(fiuu_vt_cashier_released_at.is.null,or(and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.',
   ));
   expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining('and(expires_at.is.null,created_at.lte.'));
-  for (const field of ['paid_at', 'transaction_id', 'fiuu_vt_cashier_released_at']) {
+  for (const field of ['paid_at', 'transaction_id']) {
    expect(awaitingQuery.is).toHaveBeenCalledWith(field, null);
   }
+ });
+
+ it('shows a released and expired payment with an unknown outcome in the Finance queue', async () => {
+  const releasedAt = '2026-01-01T00:05:00.000Z';
+  const { admin, awaitingQuery } = adminWithRows([], [{
+   id: 'released-order',
+   status: 'PENDING',
+   created_at: '2026-01-01T00:00:00.000Z',
+   expires_at: '2026-01-01T00:30:00.000Z',
+   fiuu_vt_cashier_released_at: releasedAt,
+   fiuu_vt_review_required: false,
+   provider_result: { opType: 'SALE', errorCode: '5000' },
+  }]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews'));
+  expect(await response.json()).toMatchObject({
+   pending_count: 1,
+   reviews: [{
+    status: 'PENDING',
+    operational_attention: { kind: 'RELEASED_PENDING', attention_since: releasedAt, final_status_unknown: true },
+    last_provider_evidence: { operation: 'SALE', error_code: '5000' },
+   }],
+  });
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringContaining(
+   'and(fiuu_vt_cashier_released_at.not.is.null,or(expires_at.lte.',
+  ));
+  expect(awaitingQuery.is).not.toHaveBeenCalledWith('fiuu_vt_cashier_released_at', null);
  });
 
  it('shows an aged intent with no native callback as operational attention, keeping its outcome unknown', async()=>{
@@ -177,6 +204,7 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
    expect(q.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
    expect(q.eq).toHaveBeenCalledWith('provider_order_id', order);
   }
+  expect(awaitingQuery.or).toHaveBeenCalledWith(expect.stringMatching(/,fiuu_vt_cashier_released_at\.not\.is\.null$/));
  });
 
  it('rejects a partial or wildcard order search without querying the database', async () => {

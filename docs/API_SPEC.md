@@ -6,6 +6,8 @@ The POS shares overlapping passive reads and finalization work for the same Fiuu
 
 When the confirmation response is interrupted or times out, the POS reads the original payment once before trying to confirm again. It only recovers an existing Fiuu VT receipt when the order and transaction match a PAID record outside HQ review.
 
+The Finance Fiuu VT queue includes released, expired payments whose final status is still unknown. Exact order lookup can find a released pending payment before expiry. The new category is informational and does not change payment status or offer a settlement action.
+
 ## Pemantauan AM
 
 `read_om_am_roster` and `read_om_am_branch_detail` use the signed-in OM's

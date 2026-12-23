@@ -97,6 +97,15 @@ export async function GET(request: Request) {
  const expiredAt = new Date(now).toISOString();
  const stalledAt = new Date(now - 20 * 60 * 1000).toISOString();
  const stalledWithoutExpiryAt = new Date(now - 35 * 60 * 1000).toISOString();
+ const lockedAttention = [
+  `and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.${expiredAt})`,
+  `and(provider_sale_reported_at.is.null,provider_result->>opType.eq.SALE,provider_result->>errorCode.not.is.null,created_at.gte.${recentSaleError},expires_at.lte.${expiredAt})`,
+  `expires_at.lte.${stalledAt}`,
+  `and(expires_at.is.null,created_at.lte.${stalledWithoutExpiryAt})`,
+ ].join(',');
+ const releasedAttention = orderId
+  ? 'fiuu_vt_cashier_released_at.not.is.null'
+  : `and(fiuu_vt_cashier_released_at.not.is.null,or(expires_at.lte.${expiredAt},and(expires_at.is.null,created_at.lte.${stalledWithoutExpiryAt})))`;
 
  const [quarantine, awaitingProvider] = await Promise.all([
   scope()
@@ -110,15 +119,9 @@ export async function GET(request: Request) {
   scope()
    .eq('status', 'PENDING')
    .eq('fiuu_vt_review_required', false)
-   .or([
-    `and(provider_sale_reported_at.not.is.null,fiuu_vt_provider_error_count.gt.0,expires_at.lte.${expiredAt})`,
-    `and(provider_sale_reported_at.is.null,provider_result->>opType.eq.SALE,provider_result->>errorCode.not.is.null,created_at.gte.${recentSaleError},expires_at.lte.${expiredAt})`,
-    `expires_at.lte.${stalledAt}`,
-    `and(expires_at.is.null,created_at.lte.${stalledWithoutExpiryAt})`,
-   ].join(','))
+   .or(`and(fiuu_vt_cashier_released_at.is.null,or(${lockedAttention})),${releasedAttention}`)
    .is('paid_at', null)
    .is('transaction_id', null)
-   .is('fiuu_vt_cashier_released_at', null)
    .order('created_at', { ascending: true })
    .limit(Math.max(1, Math.floor(limit / 2))),
  ]);
@@ -150,8 +153,13 @@ export async function GET(request: Request) {
  automatic_status_matched: row.fiuu_vt_reconciliation_state === 'LATE_SUCCESS_REVIEW'
   && hasMatchedStatus(row.fiuu_vt_review_evidence, row.provider_result, row.provider_transaction_id),
  review_state: row.fiuu_vt_reconciliation_state,
- operational_attention: row.status === 'PENDING' && !row.fiuu_vt_cashier_released_at && Number.isFinite(deadline) && deadline <= now
-  ? { kind: 'AGED_PENDING' as const, attention_since: new Date(deadline).toISOString(), final_status_unknown: true as const } : null,
+ operational_attention: row.status === 'PENDING'
+  ? row.fiuu_vt_cashier_released_at
+   ? { kind: 'RELEASED_PENDING' as const, attention_since: row.fiuu_vt_cashier_released_at, final_status_unknown: true as const }
+   : Number.isFinite(deadline) && deadline <= now
+    ? { kind: 'AGED_PENDING' as const, attention_since: new Date(deadline).toISOString(), final_status_unknown: true as const }
+    : null
+  : null,
  review_evidence: sanitizeEvidence(row.fiuu_vt_review_evidence),
  provider_transaction_id: row.provider_transaction_id,
  provider_confirmed_at: row.provider_confirmed_at,

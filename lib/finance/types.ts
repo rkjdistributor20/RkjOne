@@ -129,7 +129,7 @@ export interface FiuuVtProviderErrorReview {
  review_state: string | null;
  review_evidence: unknown;
  automatic_status_matched?: boolean;
- operational_attention?: { kind: 'AGED_PENDING'; attention_since: string; final_status_unknown: true } | null;
+ operational_attention?: { kind: 'AGED_PENDING' | 'RELEASED_PENDING'; attention_since: string; final_status_unknown: true } | null;
  last_provider_evidence?: {
   operation: 'SALE' | 'STATUS' | 'VOID';
   error_code: string | null;

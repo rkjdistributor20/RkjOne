@@ -716,6 +716,8 @@ export function FinanceDashboard() {
  </p>
  {review.status === 'QUARANTINED'
  ? <Badge variant="destructive">KUARANTIN</Badge>
+ : review.operational_attention?.kind === 'RELEASED_PENDING'
+ ? <Badge variant="outline">KAUNTER DILEPASKAN · KEPUTUSAN BELUM PASTI</Badge>
  : <Badge variant="outline">MENUNGGU FIUU</Badge>}
  </div>
  <p className="font-mono text-xs">Order: {review.order_id ?? review.id}</p>
@@ -764,7 +766,13 @@ export function FinanceDashboard() {
 
  {review.status === 'PENDING' ? (
  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
- {review.operational_attention?.kind === 'AGED_PENDING' ? (
+ {review.operational_attention?.kind === 'RELEASED_PENDING' ? (
+ <p>
+ Kaunter dilepaskan pada {mytDateTime(review.operational_attention.attention_since)} MYT.
+ Bayaran asal masih belum mempunyai keputusan muktamad. Semak pesanan yang sama dalam rekod Fiuu.
+ Jangan minta pelanggan bayar semula atau anggap bayaran gagal berdasarkan pelepasan kaunter.
+ </p>
+ ) : review.operational_attention?.kind === 'AGED_PENDING' ? (
  <p>
  Transaksi lama masih PENDING tanpa keputusan akhir dalam RKJ One. Semak pesanan asal dan tablet; callback mungkin belum sampai atau pemulihan belum selesai.
  Ini perhatian operasi, bukan bukti gagal atau tidak dicaj. Jangan minta pelanggan bayar semula berdasarkan timeout.
@@ -783,7 +791,7 @@ export function FinanceDashboard() {
  Gunakan padanan hanya jika portal menunjukkan Captured bagi rujukan yang sama. Tiada caj baharu dibuat.
  </p>
  )}
- {review.order_id && review.provider_transaction_id && (
+ {review.operational_attention?.kind !== 'RELEASED_PENDING' && review.order_id && review.provider_transaction_id && (
  <Button size="sm" variant="outline" disabled={resolvingReviewId === review.id}
   onClick={() => setPortalCaptureReview(review)}>
   Padankan Caj Captured
