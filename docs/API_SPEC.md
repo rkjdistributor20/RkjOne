@@ -1,5 +1,7 @@
 # RKJ One API Spec
 
+The Fiuu VT `vt-attempt`, `vt-result` and `vt-confirm` handlers run in Vercel Sydney alongside the production Supabase writer. These handlers retain the existing callback, STATUS, device and fulfilment checks. Other providers and job schedules use their existing placement.
+
 ## Pemantauan AM
 
 `read_om_am_roster` and `read_om_am_branch_detail` use the signed-in OM's

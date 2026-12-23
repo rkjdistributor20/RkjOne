@@ -12,6 +12,8 @@ import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
+export const preferredRegion = 'syd1';
+
 function jsonRecord(value: Json | null): Record<string, unknown> | null {
  return value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown>

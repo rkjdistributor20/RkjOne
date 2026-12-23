@@ -614,7 +614,7 @@ function MethodButton({
  </button>);
 }
 
-type FiuuVtStaffStage = 'READY' | 'PAYMENT' | 'FINALIZING';
+type FiuuVtStaffStage = 'READY' | 'PAYMENT' | 'CONFIRMING' | 'FINALIZING';
 
 function FiuuVtStaffSteps({ stage }: { stage: FiuuVtStaffStage }) {
  const activeStep = stage === 'READY' ? 0 : stage === 'PAYMENT' ? 1 : 2;
@@ -648,7 +648,7 @@ function FiuuVtStaffSteps({ stage }: { stage: FiuuVtStaffStage }) {
        )}>
         {completed
          ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-         : active && stage === 'FINALIZING'
+         : active && (stage === 'CONFIRMING' || stage === 'FINALIZING')
          ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
          : index + 1}
        </span>
@@ -4689,10 +4689,13 @@ export function PaymentDialog({
        qrStatus === 'REPORTED' ? 'bg-sky-100 text-sky-900' :
       qrStatus === 'PAID' ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900')}
      >
-       {qrStatus === 'PENDING'
-        ? (qrPayment.recoveryOnly ? 'Belum disahkan' : vtCancelRequested ? 'Batal diminta' : qrDisplayExpired ? 'Menyemak tamat tempoh' : 'Menunggu')
-        : qrStatus === 'REPORTED' ? 'Dilaporkan berjaya'
-        : qrStatus === 'PAID' ? 'Dibayar'
+       {vtReviewRequired || qrStatus === 'QUARANTINED' ? 'Perlu semakan HQ'
+        : qrStatus === 'PENDING'
+        ? (qrPayment.recoveryOnly ? 'Belum disahkan' : vtCancelRequested ? 'Batal diminta' : qrDisplayExpired ? 'Menyemak rujukan asal'
+          : qrPayment.integration === 'vt_app' && (checkingQrStatus || vtStatusRetryPending || vtCallbackDrainInProgress)
+           ? 'Menunggu pengesahan Fiuu' : 'Menunggu bayaran')
+        : qrStatus === 'REPORTED' ? 'Fiuu sahkan · jualan diproses'
+        : qrStatus === 'PAID' ? 'Bayaran dan jualan disahkan'
         : qrStatus === 'EXPIRED' ? 'Tamat tempoh'
         : qrStatus === 'CANCELLED' ? 'Dibatalkan'
         : 'Gagal'}
@@ -4702,7 +4705,15 @@ export function PaymentDialog({
      {qrPayment.integration === 'vt_app'
       && !qrPayment.recoveryOnly
       && (qrStatus === 'PENDING' || qrStatus === 'REPORTED' || qrStatus === 'PAID') && (
-       <FiuuVtStaffSteps stage={qrStatus === 'PENDING' ? (vtSaleOpened ? 'PAYMENT' : 'READY') : 'FINALIZING'} />
+       <FiuuVtStaffSteps stage={qrStatus === 'PENDING'
+        ? checkingQrStatus || vtStatusRetryPending || vtCallbackDrainInProgress ? 'CONFIRMING' : vtSaleOpened ? 'PAYMENT' : 'READY'
+        : 'FINALIZING'} />
+     )}
+
+     {qrPayment.integration === 'vt_app' && qrStatus === 'PENDING' && !vtReviewRequired && !qrPayment.recoveryOnly && (
+      <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+       Jika wang pelanggan sudah ditolak, pilih Semak status pada pesanan ini. Jangan jana QR baharu atau minta pelanggan bayar sekali lagi.
+      </p>
      )}
 
      {qrStatus === 'REPORTED' ? (
@@ -5395,7 +5406,8 @@ export function PaymentDialog({
           : qrPayment.integration === 'cloudecr'
           ? 'Menunggu Fiuu VT+'
           : qrPayment.integration === 'vt_app'
-          ? qrPayment.recoveryOnly ? 'Menyemak pesanan asal' : 'Menunggu bayaran pelanggan'
+          ? qrPayment.recoveryOnly ? 'Menyemak pesanan asal'
+           : checkingQrStatus || vtStatusRetryPending || vtCallbackDrainInProgress ? 'Menunggu pengesahan Fiuu' : 'Menunggu bayaran pelanggan'
           : 'Menunggu bayaran Fiuu'}
         </div>
         {qrStatus === 'PENDING'
@@ -5419,7 +5431,7 @@ export function PaymentDialog({
          onClick={() => void checkActiveQrStatus(true, true)}
         >
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-         Semak sekarang
+         Semak status
         </Button>
       </div>
      )

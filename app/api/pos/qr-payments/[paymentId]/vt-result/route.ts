@@ -22,6 +22,8 @@ import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/types/database';
 
+export const preferredRegion = 'syd1';
+
 type PaymentStatus = 'PENDING' | 'REPORTED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED' | 'QUARANTINED';
 type PaymentUpdate = Database['public']['Tables']['pos_online_payments']['Update'];
 type ReviewState = 'LATE_SUCCESS_REVIEW' | 'REVERSAL_REVIEW' | 'FOREIGN_CALLBACK_REVIEW';

@@ -492,3 +492,4 @@ Current review findings to fix before UI/external integration:
 - Uji desktop, tablet potret dan landskap dengan data contoh. Sahkan transaksi produksi melalui bacaan sahaja.
 
 Jalankan `node scripts/test-operations-cases.mjs` untuk pengujian sumber, skop, perubahan revisi, eskalasi dan deduplikasi peringatan dalam PostgreSQL tempatan. Semak keputusan mod tanpa penghantaran sebelum menerbitkan konfigurasi penjadual.
+For Fiuu VT route placement changes, compare the same production cohorts before and after deployment by payment creation time. Measure reservation, SALE and STATUS callback timestamps, and the time the POS transaction was created. Exclude trial payments and keep unresolved payments separate.

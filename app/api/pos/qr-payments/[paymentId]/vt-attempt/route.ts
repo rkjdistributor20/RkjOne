@@ -24,6 +24,9 @@ import type { PosDeviceManagementStatus } from '@/lib/pos/types';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/types/database';
 
+// The production Supabase writer is in ap-southeast-2.
+export const preferredRegion = 'syd1';
+
 const PRE_LAUNCH_ERROR_CODES = new Set([
  'INVALID_FIUU_REQUEST',
  'FIUU_ACTIVE_ATTEMPT_EXISTS',
