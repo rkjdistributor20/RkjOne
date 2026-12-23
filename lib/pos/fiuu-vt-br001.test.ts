@@ -321,7 +321,7 @@ describe('Fiuu VT cashier flow', () => {
   const checks = paymentDialog.slice(paymentDialog.indexOf('const runActiveQrStatusCheck'), paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease'));
   expect(checks).toMatch(/await reconcileQrPayment\(qrPayment\);\s+if \(!shouldLaunchFiuuVtStatusAfterReconcile\(serverStatus\)\) return;\s+if \(!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id\) return;/);
   expect(paymentDialog).toContain('response.payment.fiuu_vt_status_offline');
-  expect(paymentDialog).toMatch(/onClick=\{\(\) => void checkActiveQrStatus\(true, true\)\}[\s\S]*?Semak sekarang/);
+  expect(paymentDialog).toMatch(/onClick=\{\(\) => void checkActiveQrStatus\(true, true\)\}[\s\S]*?Semak status/);
  });
 
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {

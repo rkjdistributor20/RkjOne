@@ -4695,7 +4695,7 @@ export function PaymentDialog({
           : qrPayment.integration === 'vt_app' && (checkingQrStatus || vtStatusRetryPending || vtCallbackDrainInProgress)
            ? 'Menunggu pengesahan Fiuu' : 'Menunggu bayaran')
         : qrStatus === 'REPORTED' ? 'Fiuu sahkan · jualan diproses'
-        : qrStatus === 'PAID' ? 'Bayaran dan jualan disahkan'
+        : qrStatus === 'PAID' ? 'Bayaran disahkan · semak resit'
         : qrStatus === 'EXPIRED' ? 'Tamat tempoh'
         : qrStatus === 'CANCELLED' ? 'Dibatalkan'
         : 'Gagal'}
