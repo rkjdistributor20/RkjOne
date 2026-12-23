@@ -2,6 +2,8 @@
 
 The Fiuu VT `vt-attempt`, `vt-result` and `vt-confirm` handlers run in Vercel Sydney alongside the production Supabase writer. These handlers retain the existing callback, STATUS, device and fulfilment checks. Other providers and job schedules use their existing placement.
 
+The POS shares overlapping passive reads and finalization work for the same Fiuu VT payment inside one checkout. Explicit checks and callback reconciliation retain fresh reads. When a matching durable PAID receipt passes the existing callback guard, it can be shown while the original terminal cleanup remains latched. If recovery cannot be saved locally, the checkout waits for native release.
+
 ## Pemantauan AM
 
 `read_om_am_roster` and `read_om_am_branch_detail` use the signed-in OM's

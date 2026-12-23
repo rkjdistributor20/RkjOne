@@ -7,6 +7,22 @@ type CheckoutCart = {
  cart: Pick<CartItem, 'productId' | 'quantity' | 'price'>[];
 };
 
+/** Share in-flight work only. A later retry must read the authoritative state. */
+export function runCheckoutSingleFlight<Result>(
+ inFlight: Map<string, Promise<Result>>,
+ paymentId: string,
+ work: () => Promise<Result>,
+): Promise<Result> {
+ const current = inFlight.get(paymentId);
+ if (current) return current;
+
+ const pending = Promise.resolve().then(work).finally(() => {
+  if (inFlight.get(paymentId) === pending) inFlight.delete(paymentId);
+ });
+ inFlight.set(paymentId, pending);
+ return pending;
+}
+
 // A known active QR must not become an offline CASH sale after the create key
 // has handed off to durable active-payment storage. Unknown legacy identity
 // stays blocked; a provably different customer cart remains independent.

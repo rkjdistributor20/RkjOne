@@ -4,7 +4,7 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
-import { checkoutCartSnapshot, checkoutReceipt, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
+import { checkoutCartSnapshot, checkoutReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
 import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
 import { Banknote, QrCode, Split, Delete, CheckCircle2, Clock3, LoaderCircle, RefreshCw } from 'lucide-react';
@@ -697,6 +697,8 @@ export function PaymentDialog({
  const activeQrPaymentIdRef = useRef<string | null>(null);
  const activeQrPaymentRef = useRef<ActiveQrPayment | null>(null);
  const vtServerPaidCompletionRef = useRef(new Set<string>());
+ const vtConfirmationInFlightRef = useRef(new Map<string, Promise<boolean>>());
+ const vtPollReadInFlightRef = useRef(new Map<string, Promise<QrPaymentStatus | null>>());
  const vtSaleWatchdogStartedAtRef = useRef<number | null>(null);
  const processFiuuVtResultRef = useRef<(result: FiuuVtNativeCallbackResult) => Promise<void>>(async () => undefined);
  const statusCheckInFlightRef = useRef<Promise<void> | null>(null);
@@ -2505,6 +2507,8 @@ export function PaymentDialog({
      return status;
     }
    if (status === 'PAID') {
+    // The confirmation that recorded this sale owns its receipt and cleanup.
+    if (activePayment.integration === 'vt_app' && vtConfirmationInFlightRef.current.has(activePayment.id)) return status;
     setQrStatus('PAID');
     if (!response.result) {
      setQrPollError('Bayaran telah diterima tetapi resit belum tersedia. Semak status semula; jangan jana QR baharu.');
@@ -3850,55 +3854,68 @@ export function PaymentDialog({
 
  const confirmReportedFiuuVt = useCallback(async (): Promise<boolean> => {
   if (!qrPayment || qrPayment.integration !== 'vt_app' || !qrPayment.providerOrderId) return false;
-  const finalizationSeal = captureFiuuVtFinalizationSeal(qrPayment.id);
-  if (!finalizationSeal) {
-   setQrStatus('PENDING');
-   setQrPollError(vtReviewRequiredRef.current
-    ? 'Bayaran ini dikunci untuk semakan HQ. Jangan caj pelanggan semula.'
-    : 'RKJ One sedang mengesahkan callback Fiuu VT tambahan sebelum mengeluarkan resit.');
-   return false;
-  }
-  setLoading(true);
-  setQrPollError(null);
-  try {
-   const response = await confirmFiuuVtPayment(qrPayment.id);
-   let receipt = response.result;
-   if (!receipt) {
-    const current = await fetchPosQrPayment(qrPayment.id);
-    receipt = current.result ?? undefined;
-   }
-   if (!receipt) throw new Error('Bayaran disahkan tetapi resit belum tersedia. Semak status semula.');
-   if (!isFiuuVtFinalizationSealValid(finalizationSeal)) {
+  const payment = qrPayment;
+  const orderId = qrPayment.providerOrderId;
+  return runCheckoutSingleFlight(vtConfirmationInFlightRef.current, payment.id, async () => {
+   if (!matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, payment.id, orderId)) return false;
+   const finalizationSeal = captureFiuuVtFinalizationSeal(payment.id);
+   if (!finalizationSeal) {
     setQrStatus('PENDING');
-    setQrPollError('Bayaran diterima, tetapi callback lewat sedang disahkan sebelum resit dipaparkan.');
+    setQrPollError(vtReviewRequiredRef.current
+     ? 'Bayaran ini dikunci untuk semakan HQ. Jangan caj pelanggan semula.'
+     : 'RKJ One sedang mengesahkan callback Fiuu VT tambahan sebelum mengeluarkan resit.');
     return false;
    }
-   const nativeReleased = await releaseFiuuVtNativeState(qrPayment.providerOrderId);
-   if (!nativeReleased || !isFiuuVtFinalizationSealValid(finalizationSeal)) {
-    setQrStatus('PENDING');
-    setQrPollError(nativeReleased
-     ? 'Bayaran diterima, tetapi callback lewat sedang diproses. Resit akan dipaparkan selepas semakan selesai.'
-     : 'Bayaran diterima, tetapi terminal masih mempunyai callback belum diproses. Semakan akan disambung automatik.');
-    return false;
-   }
-   if (qrPayment.recoveryOnly) removeStoredQrPaymentFor(qrPayment.id);
-   else removeStoredQrPayment();
-   if (activeQrPaymentMatchesCurrentCart(qrPayment)) clearCart();
-   toast.success('Bayaran disahkan. Resit dikeluarkan dan stok dikemas kini.');
-   resetPaymentForm();
-   dialogOpenRef.current = false;
-   onOpenChange(false);
-   onSuccess(receipt);
+   setLoading(true);
+   setQrPollError(null);
+   try {
+    const response = await confirmFiuuVtPayment(payment.id);
+    if (response.payment.id !== payment.id || response.payment.status !== 'PAID') return false;
+    let receipt = response.result;
+    if (!receipt) {
+     const current = await fetchPosQrPayment(payment.id);
+     if (current.payment.id === payment.id && current.payment.status === 'PAID' && !current.payment.fiuu_vt_review_required) {
+      receipt = current.result ?? undefined;
+     }
+    }
+    if (!receipt) throw new Error('Bayaran disahkan tetapi resit belum tersedia. Semak status semula.');
+    if (!isFiuuVtFinalizationSealValid(finalizationSeal)) {
+     setQrStatus('PENDING');
+     setQrPollError('Bayaran diterima, tetapi callback lewat sedang disahkan sebelum resit dipaparkan.');
+     return false;
+    }
+    if (!matchesFiuuVtPaymentIdentity(activeQrPaymentRef.current, payment.id, orderId)) return false;
+    // The same durable-paid recovery path used by polling can present the
+    // receipt now, while it retains the exact order's native cleanup latch.
+    if (completeServerPaidFiuuVtCheckout(payment, receipt)) return true;
+    // If the tablet could not persist that identity, wait for native release.
+    const nativeReleased = await releaseFiuuVtNativeState(orderId);
+    if (!nativeReleased || !isFiuuVtFinalizationSealValid(finalizationSeal)) {
+     setQrStatus('PENDING');
+     setQrPollError(nativeReleased
+      ? 'Bayaran diterima, tetapi callback lewat sedang diproses. Resit akan dipaparkan selepas semakan selesai.'
+      : 'Bayaran diterima, tetapi terminal masih mempunyai callback belum diproses. Semakan akan disambung automatik.');
+     return false;
+    }
+    if (payment.recoveryOnly) removeStoredQrPaymentFor(payment.id);
+    else removeStoredQrPayment();
+    if (activeQrPaymentMatchesCurrentCart(payment)) clearCart();
+    toast.success('Bayaran disahkan. Resit dikeluarkan dan stok dikemas kini.');
+    resetPaymentForm();
+    dialogOpenRef.current = false;
+    onOpenChange(false);
+    onSuccess(receipt);
     return true;
-  } catch (error) {
-   const message = error instanceof Error ? error.message : 'Bayaran Fiuu VT gagal disahkan.';
-   setQrPollError(message);
-   toast.error(message);
+   } catch (error) {
+    const message = error instanceof Error ? error.message : 'Bayaran Fiuu VT gagal disahkan.';
+    setQrPollError(message);
+    toast.error(message);
     return false;
-  } finally {
-   setLoading(false);
-  }
- }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, isFiuuVtFinalizationSealValid, onOpenChange, onSuccess, qrPayment, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm]);
+   } finally {
+    setLoading(false);
+   }
+  });
+ }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, isFiuuVtFinalizationSealValid, onOpenChange, onSuccess, qrPayment, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm]);
 
  useEffect(() => {
   if (!open || vtReviewRequired || vtCallbackDrainInProgress || qrStatus !== 'REPORTED'
@@ -3939,6 +3956,11 @@ export function PaymentDialog({
   let pollAttempt = 0;
   const pollDelaysMs = [750, 1_500, 2_500, 4_000];
 
+  // A recreated effect or resume event can overlap an older polling effect.
+  // Only passive reads share a snapshot. Callback and explicit checks stay fresh.
+  const readServer = () => qrPayment.integration === 'vt_app'
+   ? runCheckoutSingleFlight(vtPollReadInFlightRef.current, qrPayment.id, () => reconcileQrPayment(qrPayment))
+   : reconcileQrPayment(qrPayment);
   const refreshCountdown = () => {
    const remaining = Math.max(0, Math.ceil((new Date(qrPayment.expiresAt).getTime() - Date.now()) / 1000));
    if (active) setQrSecondsRemaining(remaining);
@@ -3964,15 +3986,15 @@ export function PaymentDialog({
       if (qrPayment.recoveryOnly) {
        // Still receive late callbacks and reconcile the server, but do not
        // relaunch STATUS from the countdown, focus, or reconnect timers.
-       await reconcileQrPayment(qrPayment);
+       await readServer();
        return;
       }
       if (vtManualStatusPaymentIdRef.current === qrPayment.id) {
-       await reconcileQrPayment(qrPayment);
+       await readServer();
        return;
       }
       if (vtOfflineStatusPaymentIdRef.current === qrPayment.id) {
-       await reconcileQrPayment(qrPayment);
+       await readServer();
        return;
       }
       const nativeStatus = await readFiuuVtStatus().catch(() => null);
@@ -4004,7 +4026,7 @@ export function PaymentDialog({
        return;
       }
     }
-    await reconcileQrPayment(qrPayment);
+    await readServer();
    } finally {
     polling = false;
     if (active) pollAttempt = Math.min(pollAttempt + 1, pollDelaysMs.length - 1);

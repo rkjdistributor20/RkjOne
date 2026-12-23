@@ -1,5 +1,7 @@
 # RKJ One QA Checklist
 
+For Fiuu VT receipt presentation, verify overlapping auto and manual confirmation, reconnect, a late callback and a replacement cart. Confirm that one recorded receipt is shown and a second SALE remains blocked while the original terminal cleanup is outstanding. Verify that failure to store recovery state keeps the existing wait path.
+
 Last updated: 2026-12-14
 
 Use this checklist for QA AI, Code Reviewer AI, and human review before merge/deploy.

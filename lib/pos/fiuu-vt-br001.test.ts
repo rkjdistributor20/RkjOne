@@ -261,10 +261,11 @@ describe('Fiuu VT cashier flow', () => {
  });
 
  it('keeps original-order recovery read-only and does not retry Fiuu from a timer or a non-final callback', () => {
-  const poll = paymentDialog.slice(paymentDialog.indexOf('const poll = async () => {'));
+  const poll = paymentDialog.slice(paymentDialog.indexOf('const readServer = () => qrPayment.integration'));
   const original = poll.indexOf('if (qrPayment.recoveryOnly)');
   expect(poll.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(original);
-  expect(poll.slice(original, poll.indexOf('const nativeStatus', original))).toContain('await reconcileQrPayment(qrPayment)');
+  expect(poll.slice(original, poll.indexOf('const nativeStatus', original))).toContain('await readServer()');
+  expect(poll).toContain('runCheckoutSingleFlight(vtPollReadInFlightRef.current, qrPayment.id, () => reconcileQrPayment(qrPayment))');
   const callback = paymentDialog.slice(paymentDialog.indexOf("if (response.next_action === 'CHECK_STATUS')"));
   expect(callback.indexOf('if (statusPayment.recoveryOnly)')).toBeLessThan(callback.indexOf("prepareFiuuVtCallbackAttempt(statusPayment.id, 'STATUS')"));
   const back = paymentDialog.slice(paymentDialog.indexOf('const returnFromOriginalQr ='), paymentDialog.indexOf('const handleDialogOpenChange ='));
@@ -364,6 +365,10 @@ describe('Fiuu VT cashier flow', () => {
   expect(reconcile).toContain('isFiuuVtFinalizationSealValid(');
   expect(confirm).toContain('captureFiuuVtFinalizationSeal(');
   expect(confirm).toContain('isFiuuVtFinalizationSealValid(');
+  expect(confirm).toContain('runCheckoutSingleFlight(vtConfirmationInFlightRef.current, payment.id');
+  const durableReceipt = confirm.indexOf('completeServerPaidFiuuVtCheckout(payment, receipt)');
+  expect(durableReceipt).toBeGreaterThan(confirm.indexOf('if (!isFiuuVtFinalizationSealValid(finalizationSeal))'));
+  expect(durableReceipt).toBeLessThan(confirm.indexOf('await releaseFiuuVtNativeState(orderId)'));
   expect(paymentDialog).toContain('canFinalizeFiuuVtPayment(');
   expect(paymentDialog).toContain('vtCallbackDrainInProgress || qrStatus');
   expect(paymentDialog).toContain('const readActiveFiuuVtResult');
