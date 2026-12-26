@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ClientJsonError } from '@/lib/client/fetch-json';
 import { closeShift, fetchShiftMembers } from '@/lib/pos/api';
 import { formatRM } from '@/lib/pos/utils';
 import { mytDateTime, parseMytLocalDateTime } from '@/lib/myt';
@@ -26,7 +27,10 @@ interface CloseShiftDialogProps {
  open: boolean;
  onOpenChange: (open: boolean) => void;
  onSuccess: () => void;
+ onRecoverQr?: () => void;
 }
+
+type PendingQr = { order: string | null; amount: number; reason: string };
 
 function toDateTimeLocalValue() {
  return mytDateTime().slice(0, 16).replace(' ', 'T');
@@ -36,6 +40,7 @@ export function CloseShiftDialog({
  open,
  onOpenChange,
  onSuccess,
+ onRecoverQr,
 }: CloseShiftDialogProps) {
  const shift = usePosStore((s) => s.shift);
  const branchId = usePosStore((s) => s.branchId);
@@ -48,6 +53,7 @@ export function CloseShiftDialog({
  const [loading, setLoading] = useState(false);
  const [activeMembers, setActiveMembers] = useState<PosShiftStaffMember[]>([]);
  const [closedReport, setClosedReport] = useState<ShiftReportTarget | null>(null);
+ const [pendingQr, setPendingQr] = useState<PendingQr[] | null>(null);
 
  const expectedCash = shift
  ? Number(shift.opening_cash) + Number(shift.total_cash)
@@ -55,6 +61,7 @@ export function CloseShiftDialog({
 
  useEffect(() => {
  if (open) {
+ setPendingQr(null);
  setActualWorkEndedAt(toDateTimeLocalValue());
  }
  }, [open]);
@@ -104,6 +111,7 @@ export function CloseShiftDialog({
  return;
  }
  setLoading(true);
+ setPendingQr(null);
  try {
  const { result } = await closeShift(
  shift.id,
@@ -125,6 +133,10 @@ export function CloseShiftDialog({
  onSuccess();
  if (branchId) setClosedReport({ branchId, shiftId: shift.id });
  } catch (err) {
+ if (err instanceof ClientJsonError && err.status === 409 && err.data && typeof err.data === 'object'
+  && 'code' in err.data && err.data.code === 'POS_SHIFT_QR_UNRESOLVED') {
+  setPendingQr('pending_qr' in err.data && Array.isArray(err.data.pending_qr) ? err.data.pending_qr : []);
+ }
  toast.error(err instanceof Error ? err.message : 'Gagal tutup syif');
  } finally {
  setLoading(false);
@@ -141,6 +153,20 @@ export function CloseShiftDialog({
  Kira laci tunai dan tutup syif {shift?.shift_number}
  </DialogDescription>
  </DialogHeader>
+ {pendingQr && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="status">
+  <p className="font-semibold">Syif belum boleh ditutup kerana ada bayaran QR belum muktamad.</p>
+  {pendingQr.length > 0 && <ul className="max-h-32 space-y-1 overflow-auto">
+   {pendingQr.map((row, index) => <li key={`${row.order}-${index}`}>
+    <span className="break-all font-mono">{row.order ?? 'Rujukan belum tersedia'}</span>
+    {' · '}{formatRM(Number(row.amount))}{' · '}{row.reason}
+   </li>)}
+  </ul>}
+  <p>Semak pesanan asal di POS. Jika tiada tindakan tersedia, hubungi HQ dengan rujukan tersebut.</p>
+  {onRecoverQr && <Button type="button" variant="outline" className="min-h-10" onClick={() => {
+   onOpenChange(false);
+   onRecoverQr();
+  }}>Buka pemulihan QR</Button>}
+ </div>}
  <div className="space-y-3 rounded-lg bg-muted/50 p-4 text-sm">
  <div className="flex justify-between">
  <span>Float permulaan</span>

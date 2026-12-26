@@ -397,7 +397,8 @@ export async function PATCH(request: Request) {
 
  }
 
- const { data, error } = await callRpc(createAdminClient(), 'close_pos_shift_with_qr_review', {
+ const admin = createAdminClient();
+ const { data, error } = await callRpc(admin, 'close_pos_shift_with_qr_review', {
  p_shift_id: shift_id,
  p_actor_id: profile.id,
  p_device_id: closeDevice.id,
@@ -409,8 +410,28 @@ export async function PATCH(request: Request) {
 
  if (error) {
  if (error.code === '23514' && error.message.includes('Fiuu payment remains unresolved')) {
+ const now = Date.now();
+ const { data: pendingQr } = await admin.from('pos_online_payments')
+  .select('provider_order_id, amount_rm, status, expires_at, fiuu_vt_review_required, fiuu_vt_cashier_released_at')
+  .eq('organization_id', shift.organization_id)
+  .eq('branch_id', shift.branch_id)
+  .eq('shift_id', shift.id)
+  .in('provider', ['fiuu_vt', 'fiuu', 'fiuu_cloudecr'])
+  .or(`status.in.(PENDING,REPORTED),and(status.eq.QUARANTINED,fiuu_vt_review_required.eq.true),and(status.eq.EXPIRED,expires_at.gt.${new Date(now - 20 * 60_000).toISOString()})`)
+  .order('created_at', { ascending: false })
+  .limit(20);
  return NextResponse.json({
   error: 'Masih ada bayaran QR yang belum boleh dipindahkan ke semakan latar belakang. Semak bayaran aktif di kaunter, atau hubungi HQ jika tiada bayaran aktif.',
+  code: 'POS_SHIFT_QR_UNRESOLVED',
+  pending_qr: (pendingQr ?? []).map((row) => ({
+    order: row.provider_order_id,
+    amount: row.amount_rm,
+    reason: row.fiuu_vt_review_required ? 'Dalam semakan HQ'
+     : row.fiuu_vt_cashier_released_at ? 'Kaunter sudah dilepaskan. Keputusan masih menunggu'
+     : row.status === 'REPORTED' ? 'Keputusan diterima. Jualan belum selesai'
+     : Date.parse(row.expires_at ?? '') <= now ? 'Tempoh tamat. Keputusan belum muktamad'
+     : 'Menunggu keputusan bayaran',
+   })),
  }, { status: 409 });
  }
  return NextResponse.json({ error: error.message }, { status: 400 });

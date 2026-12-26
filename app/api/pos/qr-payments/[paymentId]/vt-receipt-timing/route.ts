@@ -18,7 +18,11 @@ function parseTiming(body: unknown) {
  if (!body || typeof body !== 'object' || !('handedOffAt' in body) || !('visibleAt' in body)
   || !('status' in body) || !isTimestamp(body.handedOffAt) || !isTimestamp(body.visibleAt)) return null;
  const { handedOffAt, visibleAt, status } = body;
- if (status === null) return { handedOffAt, visibleAt, status };
+ const started = 'recoveryStartedAt' in body ? body.recoveryStartedAt : null;
+ const recoveryToReceiptMs = isTimestamp(started)
+  && started <= handedOffAt && visibleAt - started >= 0 && visibleAt - started <= 600_000
+  ? visibleAt - started : null;
+ if (status === null) return { handedOffAt, visibleAt, status, recoveryToReceiptMs };
  if (!status || typeof status !== 'object' || !('attemptId' in status) || !('nativeReceivedAt' in status)
   || !('webReceivedAt' in status) || !('resultAcceptedAt' in status) || typeof status.attemptId !== 'string'
   || !UUID_PATTERN.test(status.attemptId) || !isTimestamp(status.webReceivedAt)
@@ -27,6 +31,7 @@ function parseTiming(body: unknown) {
  return {
   handedOffAt,
   visibleAt,
+  recoveryToReceiptMs,
   status: {
    attemptId: status.attemptId,
    nativeReceivedAt: status.nativeReceivedAt,
@@ -114,6 +119,7 @@ export async function POST(request: Request, context: { params: Promise<{ paymen
    fiuuVtVersionCode: device.fiuuVt?.versionCode ?? null,
    handedOffAt,
    visibleAt,
+  recoveryToReceiptMs: timing.recoveryToReceiptMs,
    status,
    serverLaunchedAt: attempt?.data?.launched_at ?? null,
    serverReceivedAt: attempt?.data?.received_at ?? null,

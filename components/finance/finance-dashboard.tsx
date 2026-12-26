@@ -99,7 +99,7 @@ function financeBranchLabel(branch: FinanceBranchOption) {
  .join(' - ');
 }
 
-export function FinanceDashboard() {
+export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } = {}) {
  const profile = useAuthStore((s) => s.profile);
  const branchId = profile?.branch_id ?? '';
  const role = profile?.role ?? 'FINANCE';
@@ -132,6 +132,23 @@ export function FinanceDashboard() {
  const [activeTab, setActiveTab] = useState<FinanceTab>('collections');
  const [tabLoading, setTabLoading] = useState(false);
  const [loadedTabs, setLoadedTabs] = useState<Partial<Record<FinanceTab, boolean>>>({});
+
+ useEffect(() => {
+  if (!canReviewFiuuVt || !recoveryOrder) return;
+  let active = true;
+  setActiveTab('fiuuvt');
+  setFiuuVtOrderId(recoveryOrder);
+  setFiuuVtExactReviews([]);
+  setFiuuVtSearching(true);
+  void fetchFiuuVtReviews(1, recoveryOrder).then(({ reviews }) => {
+   if (active) setFiuuVtExactReviews(reviews.filter((review) => review.order_id === recoveryOrder));
+  }).catch(() => {
+   if (active) toast.error('Carian pesanan belum berjaya. Cuba cari rujukan semula.');
+  }).finally(() => {
+   if (active) setFiuuVtSearching(false);
+  });
+  return () => { active = false; };
+ }, [canReviewFiuuVt, recoveryOrder]);
 
  const [newCollection, setNewCollection] = useState({
  collection_type: 'CASH_KIOSK' as CollectionType,

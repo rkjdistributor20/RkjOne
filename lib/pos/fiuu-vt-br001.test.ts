@@ -272,7 +272,7 @@ describe('Fiuu VT cashier flow', () => {
   expect(back).not.toMatch(/clearCart|removeStoredQrPayment|qrAttemptKeyRef|launchFiuuVt|resetPaymentForm/);
   expect(paymentDialog).toContain('if (payment.recoveryOnly) return false;');
   expect(paymentDialog).toContain('if (activePayment.recoveryOnly) removeStoredQrPaymentFor(activePayment.id);');
-  expect(paymentDialog).toContain('Semak status di Fiuu VT');
+  expect(paymentDialog).toContain('Menyemak rujukan asal...\' : \'Pulihkan QR');
   expect(paymentDialog).toContain('Kembali ke troli semasa');
  });
 
@@ -304,7 +304,7 @@ describe('Fiuu VT cashier flow', () => {
   expect(status).toContain('vtManualStatusPaymentIdRef.current = qrPayment.id;');
   expect(status).not.toMatch(/launchFiuuVt(Sale|Void)|createPosQrPayment|clearCart\(/);
   const checkedManually = paymentDialog.slice(paymentDialog.indexOf('qrStatus === \'PENDING\' && qrDisplayExpired ? ('));
-  expect(checkedManually.indexOf('checkActiveQrStatus(true, true)')).toBeLessThan(checkedManually.indexOf('Semak status akhir'));
+  expect(checkedManually).toContain("qrPayment.integration === 'vt_app' ? recoverOriginalQr() : checkActiveQrStatus(true, true)");
   const polling = paymentDialog.slice(paymentDialog.indexOf('const poll = async () => {'));
   expect(polling.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(polling.indexOf('vtManualStatusPaymentIdRef.current === qrPayment.id'));
  });
@@ -322,7 +322,7 @@ describe('Fiuu VT cashier flow', () => {
   const checks = paymentDialog.slice(paymentDialog.indexOf('const runActiveQrStatusCheck'), paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease'));
   expect(checks).toMatch(/await reconcileQrPayment\(qrPayment\);\s+if \(!shouldLaunchFiuuVtStatusAfterReconcile\(serverStatus\)\) return;\s+if \(!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id\) return;/);
   expect(paymentDialog).toContain('response.payment.fiuu_vt_status_offline');
-  expect(paymentDialog).toMatch(/onClick=\{\(\) => void checkActiveQrStatus\(true, true\)\}[\s\S]*?Semak status/);
+  expect(paymentDialog).toMatch(/const recoverOriginalQr[\s\S]*?await checkActiveQrStatus\(true, true\)/);
  });
 
  it('drains callbacks queued behind STATUS=00 and requires a fresh empty read before release', () => {

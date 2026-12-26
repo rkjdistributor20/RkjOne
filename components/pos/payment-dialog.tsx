@@ -4,6 +4,7 @@ import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
+import { mytDateTime } from '@/lib/myt';
 import type { FiuuVtReceiptTiming, FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import { checkoutCartSnapshot, checkoutReceipt, readConfirmedFiuuVtReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
@@ -699,6 +700,7 @@ export function PaymentDialog({
  const activeQrPaymentRef = useRef<ActiveQrPayment | null>(null);
  const vtServerPaidCompletionRef = useRef(new Set<string>());
  const vtReceiptTimingRef = useRef<{ paymentId: string; status: FiuuVtStatusReceiptTiming } | null>(null);
+ const vtRecoveryStartedRef = useRef<{ id: string; at: number } | null>(null);
  const receiptTimingEnabled = !trainingMode && deviceContext?.mode === 'PRODUCTION'
   && deviceContext.device?.branchId === branchId && Boolean(deviceContext.device.branchCode);
  const showFiuuVtReceipt = useCallback((paymentId: string, receipt: SaleResult) => {
@@ -706,6 +708,7 @@ export function PaymentDialog({
   onSuccess(receipt, receiptTimingEnabled ? {
    paymentId,
    handedOffAt: Date.now(),
+   recoveryStartedAt: vtRecoveryStartedRef.current?.id === paymentId ? vtRecoveryStartedRef.current.at : undefined,
    status: measurement?.paymentId === paymentId ? measurement.status : null,
   } : undefined);
  }, [onSuccess, receiptTimingEnabled]);
@@ -713,7 +716,9 @@ export function PaymentDialog({
  const vtPollReadInFlightRef = useRef(new Map<string, Promise<QrPaymentStatus | null>>());
  const vtSaleWatchdogStartedAtRef = useRef<number | null>(null);
  const processFiuuVtResultRef = useRef<(result: FiuuVtNativeCallbackResult) => Promise<void>>(async () => undefined);
- const statusCheckInFlightRef = useRef<Promise<void> | null>(null);
+ const statusCheckInFlightRef = useRef(new Map<string, Promise<void>>());
+ const manualRecoveryInFlightRef = useRef(new Map<string, Promise<void>>());
+ const [lastQrRead, setLastQrRead] = useState<{ id: string; at: number } | null>(null);
 	const [qrPollError, setQrPollError] = useState<string | null>(null);
  const [blockingVtPayment, setBlockingVtPayment] = useState<PosQrPaymentError['blockingVtPayment']>(null);
  const [originalQrLookupNotice, setOriginalQrLookupNotice] = useState<string | null>(null);
@@ -1084,9 +1089,9 @@ export function PaymentDialog({
   ? 'Terminal Fiuu VT sedang membersihkan transaksi terdahulu. Troli pelanggan ini dikekalkan; tunggu beberapa saat.'
   : paymentErrorWithoutNativeCleanup;
  const canPay = !paymentError && total > 0;
- const canFindOriginalQr = open && !trainingMode && method !== 'CASH'
+ const canFindOriginalQr = open && !trainingMode
   && qrConfig?.mode === 'FIUU_VT_APP' && !vtManualFallback && Boolean(shift?.id && cartSessionId);
- const currentQrBlocker = canFindOriginalQr && blockingVtPayment
+ const currentQrBlocker = canFindOriginalQr && method !== 'CASH' && blockingVtPayment
   && blockingVtPayment.branchId === branchId && blockingVtPayment.shiftId === shift?.id
   && blockingVtPayment.newCartSessionId === cartSessionId ? blockingVtPayment : null;
  const qrDisplayExpired = Boolean(qrPayment && qrStatus === 'PENDING' && qrSecondsRemaining <= 0);
@@ -1137,7 +1142,6 @@ export function PaymentDialog({
 	}
 	activeQrPaymentIdRef.current = null;
 	vtSaleWatchdogStartedAtRef.current = null;
-	statusCheckInFlightRef.current = null;
 	vtOperationRetryAtRef.current = 0;
 	vtManualStatusPaymentIdRef.current = null;
 	vtOfflineStatusPaymentIdRef.current = null;
@@ -2428,6 +2432,7 @@ export function PaymentDialog({
   try {
    const response = await fetchPosQrPayment(activePayment.id);
    if (activeQrPaymentIdRef.current !== activePayment.id) return null;
+   if (activePayment.integration === 'vt_app') setLastQrRead({ id: activePayment.id, at: Date.now() });
    const status = response.payment.status;
    if (response.payment.fiuu_vt_cashier_released_at) {
     vtCashierReleasedPaymentRef.current = activePayment.id;
@@ -3425,15 +3430,10 @@ export function PaymentDialog({
   }, [completeFiuuVtCashierCleanup, nativeCleanupKey, processFiuuVtResult, qrDisplayExpired, qrPayment, quarantineActiveFiuuVtCallbackRegistry, readActiveFiuuVtResult, reconcileQrPayment]);
 
  const checkActiveQrStatus = useCallback((forceProviderStatus = true, cashierRequested = false): Promise<void> => {
-  if (statusCheckInFlightRef.current) return statusCheckInFlightRef.current;
-  const inFlight = runActiveQrStatusCheck(forceProviderStatus, cashierRequested).finally(() => {
-   if (statusCheckInFlightRef.current === inFlight) {
-    statusCheckInFlightRef.current = null;
-   }
-  });
-  statusCheckInFlightRef.current = inFlight;
-  return inFlight;
- }, [runActiveQrStatusCheck]);
+  if (!qrPayment || activeQrPaymentIdRef.current !== qrPayment.id) return Promise.resolve();
+  return runCheckoutSingleFlight(statusCheckInFlightRef.current, qrPayment.id,
+   () => runActiveQrStatusCheck(forceProviderStatus, cashierRequested));
+ }, [qrPayment, runActiveQrStatusCheck]);
 
  const resumeDeferredFiuuVtCancellationRelease = useCallback((
   activePayment: FiuuVtCancellationPaymentIdentity,
@@ -3942,6 +3942,34 @@ export function PaymentDialog({
    }
   });
  }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, isFiuuVtFinalizationSealValid, onOpenChange, qrPayment, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, showFiuuVtReceipt]);
+
+ const recoverOriginalQr = useCallback((): Promise<void> => {
+  if (!qrPayment || qrPayment.integration !== 'vt_app' || !qrPayment.providerOrderId
+   || activeQrPaymentIdRef.current !== qrPayment.id || vtReviewRequiredRef.current || vtPrelaunchFailure) {
+   return Promise.resolve();
+  }
+  return runCheckoutSingleFlight(manualRecoveryInFlightRef.current, qrPayment.id, async () => {
+   if (activeQrPaymentIdRef.current !== qrPayment.id || vtReviewRequiredRef.current) return;
+   if (navigator.onLine === false) {
+    setQrPollError('Pulihkan internet tablet. RKJ One akan menyemak rekod pelayan apabila sambungan kembali.');
+    return;
+   }
+   if (vtRecoveryStartedRef.current?.id !== qrPayment.id
+    || Date.now() - vtRecoveryStartedRef.current.at > 600_000) {
+    vtRecoveryStartedRef.current = { id: qrPayment.id, at: Date.now() };
+   }
+   if (qrStatus === 'REPORTED') {
+    await confirmReportedFiuuVt();
+   } else if (qrStatus === 'PENDING' && vtParkAvailable && !qrPayment.recoveryOnly) {
+    await parkStalledFiuuVtPayment();
+   } else if (qrStatus === 'PENDING' && vtCancelRequested && !qrPayment.recoveryOnly) {
+    await resumeFiuuVtCancellationRelease();
+   } else if (qrStatus === 'PENDING' || qrStatus === 'PAID') {
+    await checkActiveQrStatus(true, true);
+   }
+  });
+ }, [checkActiveQrStatus, confirmReportedFiuuVt, parkStalledFiuuVtPayment, qrPayment, qrStatus,
+  resumeFiuuVtCancellationRelease, vtCancelRequested, vtParkAvailable, vtPrelaunchFailure]);
 
  useEffect(() => {
   if (!open || vtReviewRequired || vtCallbackDrainInProgress || qrStatus !== 'REPORTED'
@@ -4760,8 +4788,41 @@ export function PaymentDialog({
 
      {qrPayment.integration === 'vt_app' && qrStatus === 'PENDING' && !vtReviewRequired && !qrPayment.recoveryOnly && (
       <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
-       Jika wang pelanggan sudah ditolak, pilih Semak status pada pesanan ini. Jangan jana QR baharu atau minta pelanggan bayar sekali lagi.
+       Jika wang pelanggan sudah ditolak, pilih Pulihkan QR. Bayaran asal sedang disemak. Pelanggan tak perlu bayar sekali lagi.
       </p>
+     )}
+     {qrPayment.integration === 'vt_app' && qrPayment.providerOrderId && (
+      <div className="mt-3 space-y-1 rounded-lg border bg-white p-3 text-left text-xs text-slate-700">
+       <p className="break-all font-mono">Pesanan asal {qrPayment.providerOrderId}</p>
+       <p>Amaun {formatRM(qrPayment.amountRm)}</p>
+       <p>{lastQrRead?.id === qrPayment.id
+        ? `Semakan pelayan terakhir ${mytDateTime(new Date(lastQrRead.at))} MYT`
+        : 'Menunggu semakan pelayan pada tablet ini.'}</p>
+       {!isOnline && <p className="font-semibold text-amber-800">Tablet luar talian. Sambung semula internet untuk menyemak pesanan ini.</p>}
+       {(vtReviewRequired || originalQrReviewNotice || qrPollError) && (
+        <Button type="button" variant="outline" size="sm" className="mt-1 min-h-10"
+         onClick={() => {
+          const summary = [
+           `Cawangan ${deviceContext?.device?.branchCode ?? branchId}`,
+           `Masa ${mytDateTime()} MYT`,
+           `Pesanan ${qrPayment.providerOrderId}`,
+           `Amaun ${formatRM(qrPayment.amountRm)}`,
+           `Status POS ${qrStatus}`,
+           `Sambungan tablet ${isOnline ? 'dalam talian' : 'luar talian'}`,
+           `Operasi terminal ${vtNativeStatus?.pendingOperation ?? 'tiada yang dilaporkan'}`,
+           `${window.location.origin}/finance?orderId=${encodeURIComponent(qrPayment.providerOrderId!)}`,
+          ].join('\n');
+          if (!navigator.clipboard) {
+           toast.error('Salin rujukan pesanan yang dipaparkan.');
+           return;
+          }
+          void navigator.clipboard.writeText(summary).then(
+           () => toast.success('Ringkasan QR disalin untuk HQ.'),
+           () => toast.error('Salin rujukan pesanan yang dipaparkan.'),
+          );
+         }}>Salin ringkasan untuk HQ</Button>
+       )}
+      </div>
      )}
 
      {qrStatus === 'REPORTED' ? (
@@ -5282,7 +5343,7 @@ export function PaymentDialog({
       </div>
      ) : qrStatus === 'REPORTED' ? (
      <div className="flex w-full gap-2">
-      <Button
+      {qrPayment.integration !== 'vt_app' && <Button
        type="button"
        variant="outline"
        className="h-12 gap-2"
@@ -5291,17 +5352,17 @@ export function PaymentDialog({
       >
        <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
        Semak semula
-      </Button>
+      </Button>}
       <Button
        type="button"
        className="h-12 flex-1 gap-2 rounded-xl bg-emerald-600 font-bold hover:bg-emerald-700"
        disabled={loading || checkingQrStatus}
        onClick={() => void (qrPayment.integration === 'cloudecr'
         ? checkActiveQrStatus()
-        : confirmReportedFiuuVt())}
+        : recoverOriginalQr())}
       >
        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-       {loading || checkingQrStatus ? 'Memuktamadkan...' : 'Cuba sahkan automatik semula'}
+       {loading || checkingQrStatus ? 'Memuktamadkan...' : qrPayment.integration === 'vt_app' ? 'Pulihkan QR' : 'Cuba sahkan automatik semula'}
       </Button>
      </div>
     ) : qrPayment.recoveryOnly && qrStatus !== 'PAID' ? (
@@ -5311,10 +5372,10 @@ export function PaymentDialog({
         type="button"
         className="h-12 w-full gap-2"
         disabled={checkingQrStatus}
-        onClick={() => void checkActiveQrStatus(true, true)}
+        onClick={() => void recoverOriginalQr()}
        >
         <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-        {checkingQrStatus ? 'Menyemak rujukan asal...' : 'Semak status di Fiuu VT'}
+        {checkingQrStatus ? 'Menyemak rujukan asal...' : 'Pulihkan QR'}
        </Button>
       )}
       <Button type="button" variant="outline" className="h-11 w-full"
@@ -5335,24 +5396,11 @@ export function PaymentDialog({
       <div className="flex gap-2">
        <Button
         type="button"
-        variant="outline"
-        className="h-11 flex-1 bg-white"
-        disabled={checkingQrStatus || vtCallbackDrainInProgress}
-        onClick={() => {
-         setVtParkAvailable(false);
-         void checkActiveQrStatus();
-        }}
-       >
-        <RefreshCw className={cn('h-4 w-4', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-        Semak lagi
-       </Button>
-       <Button
-        type="button"
         className="h-11 flex-[1.7] bg-amber-500 font-bold text-amber-950 hover:bg-amber-600"
         disabled={checkingQrStatus || vtCallbackDrainInProgress}
-        onClick={() => void parkStalledFiuuVtPayment()}
+        onClick={() => void recoverOriginalQr()}
        >
-        {checkingQrStatus ? 'Mengkuarantin & melepaskan...' : 'Kuarantin & lepaskan kaunter'}
+        {checkingQrStatus ? 'Menghantar ke HQ...' : 'Pulihkan QR'}
        </Button>
       </div>
      </div>
@@ -5397,10 +5445,10 @@ export function PaymentDialog({
        variant="outline"
        className="h-12 gap-2"
        disabled={checkingQrStatus}
-       onClick={() => void resumeFiuuVtCancellationRelease()}
+       onClick={() => void recoverOriginalQr()}
       >
        <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-       Semak & lepaskan
+       Pulihkan QR
       </Button>
      </div>
     ) : qrStatus === 'PENDING' || qrStatus === 'PAID' ? (
@@ -5417,10 +5465,10 @@ export function PaymentDialog({
          type="button"
          className="h-12 w-full gap-2 rounded-xl bg-amber-500 font-bold text-amber-950 hover:bg-amber-600"
          disabled={checkingQrStatus}
-         onClick={() => void checkActiveQrStatus(true, true)}
+         onClick={() => void (qrPayment.integration === 'vt_app' ? recoverOriginalQr() : checkActiveQrStatus(true, true))}
         >
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-         {checkingQrStatus ? 'Menyemak status akhir...' : 'Semak status akhir'}
+         {checkingQrStatus ? 'Menyemak status akhir...' : qrPayment.integration === 'vt_app' ? 'Pulihkan QR' : 'Semak status akhir'}
         </Button>
         {qrPayment.integration === 'vt_app' && !qrPayment.recoveryOnly && (
          <Button
@@ -5476,10 +5524,10 @@ export function PaymentDialog({
          variant="outline"
          className="h-12 gap-2 font-semibold"
          disabled={checkingQrStatus}
-         onClick={() => void checkActiveQrStatus(true, true)}
+         onClick={() => void (qrPayment.integration === 'vt_app' ? recoverOriginalQr() : checkActiveQrStatus(true, true))}
         >
          <RefreshCw className={cn('h-5 w-5', checkingQrStatus && 'animate-spin')} aria-hidden="true" />
-         Semak status
+         {qrPayment.integration === 'vt_app' ? 'Pulihkan QR' : 'Semak status'}
         </Button>
       </div>
      )
@@ -5506,7 +5554,7 @@ export function PaymentDialog({
        }}
      >
       <RefreshCw className="h-5 w-5" aria-hidden="true" />
-      Cuba bayaran QR semula
+      {qrPayment.integration === 'vt_app' ? 'Selesai semakan · kembali ke troli' : 'Cuba bayaran QR semula'}
      </Button>
     </>
    )
@@ -5557,7 +5605,7 @@ export function PaymentDialog({
  {canFindOriginalQr && !currentQrBlocker && (
   <Button type="button" variant="ghost" className="min-h-10 w-full"
    disabled={loading || findingOriginalQr || vtCleanupRunning} onClick={() => void handleOriginalQrLookup()}>
-   {findingOriginalQr ? 'Mencari QR asal…' : 'Semak QR asal'}
+   {findingOriginalQr ? 'Mencari QR asal…' : 'Cari pesanan QR asal'}
   </Button>
  )}
   </>

@@ -47,7 +47,12 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName, timing 
      method: 'POST',
      headers: { 'Content-Type': 'application/json' },
      keepalive: true,
-     body: JSON.stringify({ handedOffAt: timing.handedOffAt, visibleAt, status: timing.status }),
+     body: JSON.stringify({
+      handedOffAt: timing.handedOffAt,
+      visibleAt,
+      status: timing.status,
+      recoveryStartedAt: timing.recoveryStartedAt,
+     }),
     }).catch(() => undefined);
    }, 0);
   });

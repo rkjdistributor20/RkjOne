@@ -372,6 +372,9 @@ When the same WebView observed the accepted STATUS, it adds the exact attempt
 ID, WebView receipt time, server acknowledgement time as observed by the
 WebView, and Android queue receipt time if the native bridge provided one.
 Recovery or app reload can leave these optional stages unobserved. The caller
+may include the time of the first tap on **Pulihkan QR** for that payment in
+the current session. When valid, the log includes `recoveryToReceiptMs`.
+The caller
 must be the original authenticated cashier on the same enrolled tablet. The
 server requires a linked PAID sale outside HQ review, verifies the exact
 successful STATUS attempt when provided, and emits one structured runtime log
@@ -379,6 +382,15 @@ per accepted report. No payment, device heartbeat, receipt or stock rows are
 written. Deduplicate analysis by payment ID and web release. Cross-clock
 intervals require validated tablet clock alignment. Provider customer-paid
 time and physical printing are outside these measurements.
+
+### POST `/api/pos/shift` with action `close`
+
+If the existing atomic close guard rejects unresolved payments, the response
+is HTTP `409` with code `POS_SHIFT_QR_UNRESOLVED`. `pending_qr` contains up to
+20 recent candidate payments from that shift and branch with their original
+order reference, amount in RM and reason. Candidates are a point-in-time
+diagnostic. `close_pos_shift_with_qr_review` still determines whether closure
+is allowed. Staff can open the existing original-order search from the dialog.
 
 ### GET `/api/cron/fiuu-vt-recover`
 

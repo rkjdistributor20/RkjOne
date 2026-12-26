@@ -171,7 +171,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   expect(paymentDialog).toContain('Pelanggan tidak bayar — mula batal');
   expect(paymentDialog).toContain('Batalkan pembayaran');
   expect(paymentDialog).toContain('Minta batal & pelanggan seterusnya');
-  expect(paymentDialog).toContain('Kuarantin & lepaskan kaunter');
+  expect(paymentDialog).toContain('await parkStalledFiuuVtPayment();');
   expect(paymentDialog).toContain('if (activeQrPaymentMatchesCurrentCart(qrPayment)) clearCart();');
  });
 

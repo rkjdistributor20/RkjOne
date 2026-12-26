@@ -8,6 +8,7 @@ export type FiuuVtStatusReceiptTiming = {
 export type FiuuVtReceiptTiming = {
  paymentId: string;
  handedOffAt: number;
+ recoveryStartedAt?: number;
  status: FiuuVtStatusReceiptTiming | null;
 };
 

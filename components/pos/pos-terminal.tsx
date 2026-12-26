@@ -1184,6 +1184,7 @@ export function PosTerminal({ webCommit, draftRecoveryBranches }: {
  open={closeShiftOpen}
  onOpenChange={setCloseShiftOpen}
  onSuccess={loadData}
+ onRecoverQr={() => setPaymentOpen(true)}
  />
  </>)}
  {branchId && <PaymentDialog
