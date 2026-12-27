@@ -14,6 +14,21 @@ function isTimestamp(value: unknown): value is number {
  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+function recoveryMeasurement(body: Record<string, unknown>, finishedAt: number) {
+ const started = body.recoveryStartedAt;
+ const transport = body.transport === 'wifi' || body.transport === 'cellular' ? body.transport : 'unknown';
+ if (!isTimestamp(started) || started > finishedAt || finishedAt - started > 600_000) return null;
+ const source = body.recoverySource === 'reconnect' || body.recoverySource === 'manual' ? body.recoverySource : null;
+ const offlineAt = body.offlineAt;
+ return {
+  source,
+  transport,
+  elapsedMs: finishedAt - started,
+  offlineMs: source === 'reconnect' && isTimestamp(offlineAt) && offlineAt <= started
+   && started - offlineAt <= 86_400_000 ? started - offlineAt : null,
+ };
+}
+
 function parseTiming(body: unknown) {
  if (!body || typeof body !== 'object' || !('handedOffAt' in body) || !('visibleAt' in body)
   || !('status' in body) || !isTimestamp(body.handedOffAt) || !isTimestamp(body.visibleAt)) return null;
@@ -65,31 +80,44 @@ export async function POST(request: Request, context: { params: Promise<{ paymen
  } catch {
   return new NextResponse(null, { status: 400 });
  }
- const timing = parseTiming(body);
- if (!timing) return new NextResponse(null, { status: 400 });
- const { handedOffAt, visibleAt, status } = timing;
+ if (!body || typeof body !== 'object' || Array.isArray(body)) return new NextResponse(null, { status: 400 });
+ const fields = body as Record<string, unknown>;
+ const outcome = fields.outcome === 'released' || fields.outcome === 'hq' ? fields.outcome : null;
+ const timing = outcome ? null : parseTiming(body);
+ const observedAt = outcome ? fields.observedAt : timing?.visibleAt;
  const now = Date.now();
- if (Math.abs(now - visibleAt) > 10 * 60_000 || handedOffAt > visibleAt
+ if (!isTimestamp(observedAt) || Math.abs(now - observedAt) > 600_000) return new NextResponse(null, { status: 400 });
+ const recovery = recoveryMeasurement(fields, observedAt);
+ if (outcome && !recovery?.source) return new NextResponse(null, { status: 400 });
+ if (!outcome) {
+  if (!timing) return new NextResponse(null, { status: 400 });
+  const { handedOffAt, visibleAt, status } = timing;
+  if (handedOffAt > visibleAt
   || visibleAt - handedOffAt > 60_000
   || (status && (status.webReceivedAt > status.resultAcceptedAt || status.resultAcceptedAt > handedOffAt
    || visibleAt - status.webReceivedAt > 24 * 60 * 60_000
    || (status.nativeReceivedAt !== null && (status.nativeReceivedAt > status.webReceivedAt
     || visibleAt - status.nativeReceivedAt > 24 * 60 * 60_000))))) {
-  return new NextResponse(null, { status: 400 });
+   return new NextResponse(null, { status: 400 });
+  }
  }
 
  const admin = createAdminClient();
- const { data: payment, error } = await admin.from('pos_online_payments')
-  .select('id, branch_id, transaction_id, provider_order_id, sale_payload')
+ const paymentQuery = admin.from('pos_online_payments')
+  .select('id, branch_id, transaction_id, provider_order_id, sale_payload, status, fiuu_vt_review_required, fiuu_vt_cashier_released_at')
   .eq('id', paymentId)
   .eq('organization_id', profile.organization_id)
   .eq('created_by', profile.id)
-  .eq('provider', 'fiuu_vt')
-  .eq('status', 'PAID')
-  .eq('fiuu_vt_review_required', false)
-  .maybeSingle();
+  .eq('provider', 'fiuu_vt');
+ if (!outcome) paymentQuery.eq('status', 'PAID').eq('fiuu_vt_review_required', false);
+ if (outcome === 'hq') paymentQuery.eq('fiuu_vt_review_required', true);
+ const { data: payment, error } = await paymentQuery.maybeSingle();
  if (error) return new NextResponse(null, { status: 503 });
- if (!payment?.transaction_id) return new NextResponse(null, { status: 404 });
+ if (!payment || (outcome === 'hq' ? !payment.fiuu_vt_review_required
+  : outcome === 'released' ? !payment.fiuu_vt_cashier_released_at
+  : payment.status !== 'PAID' || !payment.transaction_id || payment.fiuu_vt_review_required)) {
+  return new NextResponse(null, { status: 404 });
+ }
 
  try {
   await assertCanAccessPosBranch(admin, profile, payment.branch_id);
@@ -100,6 +128,19 @@ export async function POST(request: Request, context: { params: Promise<{ paymen
    || payload.fiuu_device_id !== device.id || payload.fiuu_device_code !== device.deviceCode
    || Number(payload.fiuu_enrollment_generation) !== device.enrollmentGeneration
    || payload.fiuu_branch_code !== device.branchCode) return new NextResponse(null, { status: 403 });
+
+  const context = {
+   branchCode: device.branchCode,
+   paymentId: payment.id,
+   webCommit: getReleaseMetadata().commitSha,
+   fiuuVtVersionCode: device.fiuuVt?.versionCode ?? null,
+  };
+  if (outcome) {
+   console.info('[pos-fiuu-vt] tablet_recovery_outcome', { ...context, outcome, observedAt, recovery });
+   return new NextResponse(null, { status: 204 });
+  }
+  if (!timing) return new NextResponse(null, { status: 400 });
+  const { status, handedOffAt, visibleAt } = timing;
 
   const attempt = status && await admin.from('pos_fiuu_vt_attempts')
    .select('launched_at, received_at')
@@ -113,13 +154,11 @@ export async function POST(request: Request, context: { params: Promise<{ paymen
   if (attempt && !attempt.data) return new NextResponse(null, { status: attempt.error ? 503 : 404 });
 
   console.info('[pos-fiuu-vt] tablet_receipt_timing', {
-   branchCode: device.branchCode,
-   paymentId: payment.id,
-   webCommit: getReleaseMetadata().commitSha,
-   fiuuVtVersionCode: device.fiuuVt?.versionCode ?? null,
+   ...context,
    handedOffAt,
    visibleAt,
-  recoveryToReceiptMs: timing.recoveryToReceiptMs,
+   recoveryToReceiptMs: timing.recoveryToReceiptMs,
+   recovery,
    status,
    serverLaunchedAt: attempt?.data?.launched_at ?? null,
    serverReceivedAt: attempt?.data?.received_at ?? null,

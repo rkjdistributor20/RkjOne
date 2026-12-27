@@ -383,6 +383,22 @@ written. Deduplicate analysis by payment ID and web release. Cross-clock
 intervals require validated tablet clock alignment. Provider customer-paid
 time and physical printing are outside these measurements.
 
+The same authenticated tablet can report a verified `released` or `hq`
+observation. For these outcomes the server checks the original payment has
+the corresponding release timestamp or review flag. `released` measures
+when the tablet saw the server permit release. The tablet can still be
+finishing its native cleanup. Logs include manual or reconnect origin,
+bounded elapsed time and the reported transport when available. Unknown
+transport is retained as unknown. Deduplicate by payment, release and outcome.
+
+`GET /api/pos/qr-payments/[paymentId]?probe=1` checks the existing organization
+and branch scope and reads only the payment ID and original order reference
+for Fiuu VT. It never invokes a provider operation or fulfillment. Foreground
+and reconnect recovery share the existing per-payment status operation. A
+recent, observed offline-to-online transition can start at most one guarded
+STATUS in the normal window, on the original official tablet and checkout.
+Recovered historical orders and ambiguous native state require staff action.
+
 ### POST `/api/pos/shift` with action `close`
 
 If the existing atomic close guard rejects unresolved payments, the response
@@ -403,6 +419,14 @@ cashier-released payments after their callback grace. Any malformed callback
 queue row, recovery RPC failure, invalid response or unknown released-payment
 outcome returns `503`, so the worker heartbeat is not refreshed and new cashier
 release fails closed. It never creates a new provider SALE.
+
+The worker also offers a bounded operational handoff for old unreleased QR
+orders with an exact durable SALE callback and expired follow-up attempts
+without final results. The shift, registered tablet, order identity and
+attempts are checked under lock. The original order enters Finance/HQ review
+with an audit event and exact-order notification. Financial rows and native
+callback history are untouched. Configure `FIUU_VT_STALLED_HANDOFF_ENABLED=false`
+to stop this handoff while the existing recovery worker continues.
 
 ### POST `/api/internal/pos/fiuu-vt/recover`
 

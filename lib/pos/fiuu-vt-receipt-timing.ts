@@ -9,8 +9,20 @@ export type FiuuVtReceiptTiming = {
  paymentId: string;
  handedOffAt: number;
  recoveryStartedAt?: number;
+ recoverySource?: 'manual' | 'reconnect';
+ offlineAt?: number;
+ transport?: 'wifi' | 'cellular' | 'unknown';
  status: FiuuVtStatusReceiptTiming | null;
 };
+
+export function reportFiuuVtTiming(paymentId: string, measurements: object) {
+ void fetch(`/api/pos/qr-payments/${encodeURIComponent(paymentId)}/vt-receipt-timing`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  keepalive: true,
+  body: JSON.stringify(measurements),
+ }).catch(() => undefined);
+}
 
 // Two frame callbacks give the browser a paint opportunity. The caller supplies
 // the visibility test for the receipt, including whether another dialog covers it.

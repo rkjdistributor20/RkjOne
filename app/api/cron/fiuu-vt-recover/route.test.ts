@@ -78,6 +78,7 @@ function arrangeService() {
   from: vi.fn((table: string) => table === 'branches' ? branchQuery : paymentTable),
   rpc: vi.fn(async (name: string): Promise<{ data: unknown; error: { message: string } | null }> => ({
    data: name === 'reconcile_pos_fiuu_vt_review_status' ? { verified: 0 }
+    : name === 'handoff_stalled_fiuu_vt_sale' ? 0
     : name === 'inspect_pos_fiuu_vt_stalled_pending' ? { examined: 0, attention: 0, deferred: 0, truncatedBranches: 0 } : [], error: null,
   })),
  };
@@ -94,6 +95,7 @@ beforeEach(() => {
   CRON_SECRET,
  };
  delete process.env.FIUU_VT_RECOVERY_ENABLED;
+  delete process.env.FIUU_VT_STALLED_HANDOFF_ENABLED;
  mocks.getFiuuVtBranches.mockReturnValue(new Set(['BR001']));
  mocks.recordFiuuVtRecoverySuccess.mockResolvedValue(true);
  mocks.recordFiuuVtRecoveryObservation.mockResolvedValue(true);
@@ -241,6 +243,7 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
   service.rpc.mockImplementation(async (name: string) => {
    if (name === 'reconcile_pos_fiuu_vt_review_status') return { data: { verified: 0 }, error: null };
    if (name === 'inspect_pos_fiuu_vt_stalled_pending') return { data: { examined:0,attention:0,deferred:0,truncatedBranches:0 }, error: null };
+   if (name === 'handoff_stalled_fiuu_vt_sale') return { data: 0, error: null };
    if (name !== 'list_pos_fiuu_vt_received_attempts') throw new Error(`Unexpected write RPC: ${name}`);
    return { data: [launched].filter(attempt => attempt.state === 'RECEIVED'), error: null };
   });
@@ -251,7 +254,7 @@ describe('Vercel Cron Fiuu VT recovery endpoint', () => {
   await expect(response.json()).resolves.toMatchObject({
    ok: true, examined: 0, receivedAttemptsExamined: 0, releasedExamined: 0, quarantined: 0,
   });
-  expect(service.rpc).toHaveBeenCalledTimes(3);
+  expect(service.rpc).toHaveBeenCalledTimes(4);
   expect(mocks.recoverReportedFiuuVtPayment).not.toHaveBeenCalled();
   expect(table.update).not.toHaveBeenCalled();
   expect(pending).toEqual(before);

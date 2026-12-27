@@ -5,7 +5,7 @@ import { Loader2, Printer, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRM } from '@/lib/pos/utils';
 import { receiptMytTime } from '@/lib/pos/receipt-format';
-import { afterVisibleReceiptFrame, type FiuuVtReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
+import { afterVisibleReceiptFrame, reportFiuuVtTiming, type FiuuVtReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
 import type { SaleResult } from '@/lib/pos/types';
 import { openReceiptCashDrawer, printReceiptDirect, type ReceiptPrinterStatus } from '@/lib/pos/receipt-printer-client';
 import { ReceiptPrinterSettings } from '@/components/pos/receipt-printer-settings';
@@ -43,17 +43,15 @@ export function ReceiptDialog({ open, onOpenChange, receipt, branchName, timing 
    measuredPaymentRef.current = timing.paymentId;
    const visibleAt = Date.now();
    window.setTimeout(() => {
-    void fetch(`/api/pos/qr-payments/${encodeURIComponent(timing.paymentId)}/vt-receipt-timing`, {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/json' },
-     keepalive: true,
-     body: JSON.stringify({
+    reportFiuuVtTiming(timing.paymentId, {
       handedOffAt: timing.handedOffAt,
       visibleAt,
       status: timing.status,
       recoveryStartedAt: timing.recoveryStartedAt,
-     }),
-    }).catch(() => undefined);
+      recoverySource: timing.recoverySource,
+      offlineAt: timing.offlineAt,
+      transport: timing.transport,
+    });
    }, 0);
   });
  }, [open, receipt, timing]);

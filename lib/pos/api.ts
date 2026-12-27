@@ -718,6 +718,13 @@ export async function fetchPosQrPayment(paymentId: string) {
  });
 }
 
+export function probeFiuuVtPayment(paymentId: string, signal: AbortSignal) {
+ return fetchJson<{ id: string; orderId: string | null }>(
+  `/api/pos/qr-payments/${encodeURIComponent(paymentId)}?probe=1`,
+  { cache: 'no-store', signal },
+ );
+}
+
 export async function fetchPosStockSop(branchId: string) {
  return fetchJson<PosStockSopResponse>(
  `/api/pos/stock-sop?branch_id=${branchId}`);

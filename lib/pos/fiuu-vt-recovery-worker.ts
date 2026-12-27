@@ -26,6 +26,7 @@ type RecoveryBody = {
  receivedAttemptResults?: Record<string, number>;
  releasedResults?: Record<string, number>;
  stalledPending?: { examined: number; attention: number; deferred: number; truncatedBranches: number };
+ stalledHandoff?: { moved: number } | { error: 'unavailable' };
  automaticReview?: { verified: number } | { error: 'unavailable' };
 };
 
@@ -362,6 +363,22 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
   }
  }
 
+ let stalledHandoff: RecoveryBody['stalledHandoff'];
+ if (receivedAttemptRunHealthy && releasedRunHealthy && process.env.FIUU_VT_STALLED_HANDOFF_ENABLED !== 'false') {
+  try {
+   // Send exact-order notifications before the monitor alerts on residual cases.
+   const { data, error } = await service.rpc('handoff_stalled_fiuu_vt_sale', { p_branch_ids: branchIds });
+   if (error || typeof data !== 'number' || !Number.isInteger(data) || data < 0 || data > 12) {
+    throw new Error('Stalled Fiuu VT handoff unavailable');
+   }
+   stalledHandoff = { moved: data };
+   quarantined += data;
+   if (data > 0) console.info('[pos-fiuu-vt] stalled_sale_handed_to_hq', { moved: data });
+  } catch {
+   stalledHandoff = { error: 'unavailable' };
+   console.error('[pos-fiuu-vt] stalled_sale_handoff_unavailable');
+  }
+ }
  let stalledPending: RecoveryBody['stalledPending'];
  try {
   const { data, error } = await service.rpc('inspect_pos_fiuu_vt_stalled_pending', { p_branch_codes: validBranches });
@@ -390,6 +407,7 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
    receivedAttemptResults,
    releasedResults,
    stalledPending,
+   stalledHandoff,
  };
  if (!receivedAttemptRunHealthy) {
   return {

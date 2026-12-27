@@ -22,6 +22,8 @@ const payment = {
  id: paymentId,
  branch_id: 'branch-id',
  transaction_id: 'sale-id',
+ status: 'PAID',
+ fiuu_vt_review_required: false,
  provider_order_id: 'original-order',
  sale_payload: {
   fiuu_branch_code: 'BR034',
@@ -108,5 +110,17 @@ describe('Fiuu VT receipt timing', () => {
   mocks.profile.mockResolvedValue(null);
   expect((await send()).status).toBe(401);
   expect(mocks.from).not.toHaveBeenCalled();
+ });
+
+ it('logs a HQ outcome only when the original order is in review', async () => {
+  const observedAt = Date.now();
+  const body = { outcome: 'hq', observedAt, recoveryStartedAt: observedAt - 500,
+   recoverySource: 'reconnect', offlineAt: observedAt - 1500, transport: 'wifi' };
+  mocks.from.mockReturnValueOnce(query(payment));
+  expect((await send(body)).status).toBe(404);
+  mocks.from.mockReturnValueOnce(query({ ...payment, status: 'QUARANTINED', fiuu_vt_review_required: true, transaction_id: null }));
+  expect((await send(body)).status).toBe(204);
+  expect(console.info).toHaveBeenCalledWith('[pos-fiuu-vt] tablet_recovery_outcome',
+   expect.objectContaining({ outcome: 'hq', recovery: { source: 'reconnect', transport: 'wifi', elapsedMs: 500, offlineMs: 1000 } }));
  });
 });

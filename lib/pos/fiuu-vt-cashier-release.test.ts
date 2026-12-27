@@ -243,7 +243,7 @@ describe('Fiuu VT cashier release safety contract', () => {
   const statusCheckStart = paymentDialog.indexOf('const runActiveQrStatusCheck');
   const statusCheckEnd = paymentDialog.indexOf('const checkActiveQrStatus', statusCheckStart);
   const statusCheck = paymentDialog.slice(statusCheckStart, statusCheckEnd);
-  const serverRead = statusCheck.indexOf('const serverStatus = await reconcileQrPayment(qrPayment);');
+  const serverRead = statusCheck.indexOf('const serverStatus = resume ? serverStatusOnResume : await reconcileQrPayment(qrPayment);');
   const pendingSaleGuard = statusCheck.indexOf("nativeStatus.pendingOperation === 'SALE'\n      && !qrDisplayExpired");
 
   expect(serverRead).toBeGreaterThan(-1);
@@ -253,7 +253,7 @@ describe('Fiuu VT cashier release safety contract', () => {
  });
 
  it('runs the lost-SALE watchdog from automatic polling', () => {
-  const pollingStart = paymentDialog.indexOf('const poll = async () =>');
+  const pollingStart = paymentDialog.indexOf('const poll = async (resume = false) =>');
   const pollingEnd = paymentDialog.indexOf('const appendNumpad', pollingStart);
   const polling = paymentDialog.slice(pollingStart, pollingEnd);
 

@@ -250,7 +250,7 @@ describe('Fiuu VT cashier flow', () => {
  });
 
  it('polls the native callback queue after app switching', () => {
-  const start = paymentDialog.indexOf('const poll = async () => {');
+  const start = paymentDialog.indexOf('const poll = async (resume = false) => {');
   const end = paymentDialog.indexOf('const appendNumpad', start);
   const polling = paymentDialog.slice(start, end);
   expect(polling).toContain('readActiveFiuuVtResult(qrPayment.id)');
@@ -293,7 +293,7 @@ describe('Fiuu VT cashier flow', () => {
  it('stops retrying a rejected normal STATUS window but allows an explicit check of the same expired QR', () => {
   const start = paymentDialog.indexOf('const runActiveQrStatusCheck');
   const status = paymentDialog.slice(start, paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease', start));
-  expect(status).toMatch(/if \(!cashierRequested && vtManualStatusPaymentIdRef\.current === qrPayment\.id\) \{\s+await reconcileQrPayment\(qrPayment\);\s+return;/);
+  expect(status).toMatch(/if \(!cashierRequested && vtManualStatusPaymentIdRef\.current === qrPayment\.id\) \{\s+if \(!resume\) await reconcileQrPayment\(qrPayment\);\s+return;/);
   expect(status).toContain("qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0");
   expect(status).toContain('cashierRequested && qrDisplayExpired');
   expect(status).toContain("prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS',");
@@ -305,7 +305,7 @@ describe('Fiuu VT cashier flow', () => {
   expect(status).not.toMatch(/launchFiuuVt(Sale|Void)|createPosQrPayment|clearCart\(/);
   const checkedManually = paymentDialog.slice(paymentDialog.indexOf('qrStatus === \'PENDING\' && qrDisplayExpired ? ('));
   expect(checkedManually).toContain("qrPayment.integration === 'vt_app' ? recoverOriginalQr() : checkActiveQrStatus(true, true)");
-  const polling = paymentDialog.slice(paymentDialog.indexOf('const poll = async () => {'));
+  const polling = paymentDialog.slice(paymentDialog.indexOf('const poll = async (resume = false) => {'));
   expect(polling.indexOf('processFiuuVtResult(pendingResult)')).toBeLessThan(polling.indexOf('vtManualStatusPaymentIdRef.current === qrPayment.id'));
  });
 
@@ -320,7 +320,9 @@ describe('Fiuu VT cashier flow', () => {
   expect(pause).toContain('processNextQueuedResult()');
   expect(pause).not.toMatch(/launchTrackedFiuuVt|clearCart|return.*FAILED/);
   const checks = paymentDialog.slice(paymentDialog.indexOf('const runActiveQrStatusCheck'), paymentDialog.indexOf('const resumeDeferredFiuuVtCancellationRelease'));
-  expect(checks).toMatch(/await reconcileQrPayment\(qrPayment\);\s+if \(!shouldLaunchFiuuVtStatusAfterReconcile\(serverStatus\)\) return;\s+if \(!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id\) return;/);
+  expect(checks).toMatch(/await reconcileQrPayment\(qrPayment\);\s+if \(!shouldLaunchFiuuVtStatusAfterReconcile\(serverStatus\)\) return;\s+if \(!cashierRequested && !automaticStatus && vtOfflineStatusPaymentIdRef.current === qrPayment.id\) return;/);
+  expect(checks.indexOf('await probeFiuuVtPayment')).toBeLessThan(checks.indexOf('serverStatusOnResume = await reconcileQrPayment'));
+  expect(checks.indexOf('reconnect.statusRequested = true')).toBeLessThan(checks.indexOf("prepareFiuuVtCallbackAttempt(qrPayment.id, 'STATUS'"));
   expect(paymentDialog).toContain('response.payment.fiuu_vt_status_offline');
   expect(paymentDialog).toMatch(/const recoverOriginalQr[\s\S]*?await checkActiveQrStatus\(true, true\)/);
  });
