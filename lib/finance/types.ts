@@ -120,7 +120,7 @@ export interface ManualQrPayment {
 export interface FiuuVtProviderErrorReview {
  id: string;
  amount_rm: number;
- status: 'QUARANTINED' | 'PENDING';
+ status: 'QUARANTINED' | 'PENDING' | 'PAID';
  order_id: string | null;
  created_at: string;
  error_code: string | null;
@@ -128,6 +128,7 @@ export interface FiuuVtProviderErrorReview {
  error_at: string | null;
  review_state: string | null;
  review_evidence: unknown;
+ imported_evidence?: { at: string; evidence: unknown }[];
  automatic_status_matched?: boolean;
  operational_attention?: { kind: 'AGED_PENDING' | 'RELEASED_PENDING'; attention_since: string; final_status_unknown: true } | null;
  last_provider_evidence?: {

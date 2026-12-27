@@ -1,5 +1,7 @@
 'use client';
 
+import { FiuuVtEvidenceImport } from './fiuu-vt-import';
+
 import { MYT_ZONE, mytDate, mytDateTime } from '@/lib/myt';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -701,6 +703,7 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  </p>
  </div>
 
+ <FiuuVtEvidenceImport />
  <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
   event.preventDefault();
   void lookupFiuuVtOrder();
@@ -731,7 +734,9 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  <p className="font-semibold">
  {review.branch?.branch_code ?? 'Cawangan'} - {review.branch?.branch_name ?? 'Tidak diketahui'}
  </p>
- {review.status === 'QUARANTINED'
+ {review.status === 'PAID'
+ ? <Badge variant="outline">JUALAN DIREKOD · SEMAKAN MASIH TERBUKA</Badge>
+ : review.status === 'QUARANTINED'
  ? <Badge variant="destructive">KUARANTIN</Badge>
  : review.operational_attention?.kind === 'RELEASED_PENDING'
  ? <Badge variant="outline">KAUNTER DILEPASKAN · KEPUTUSAN BELUM PASTI</Badge>
@@ -781,6 +786,14 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  </pre>
  </details>)}
 
+ {!!review.imported_evidence?.length && <details className="mt-3 rounded-lg border px-3 py-2 text-xs">
+  <summary className="cursor-pointer font-medium">Bukti eksport Fiuu yang dipadankan</summary>
+  {review.imported_evidence.map((entry, index) => <div key={`${entry.at}-${index}`} className="mt-2">
+   <p>{mytDateTime(entry.at)} MYT</p>
+   <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all text-muted-foreground">{JSON.stringify(entry.evidence, null, 2)}</pre>
+  </div>)}
+ </details>}
+
  {review.status === 'PENDING' ? (
  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
  {review.operational_attention?.kind === 'RELEASED_PENDING' ? (
@@ -815,6 +828,10 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  </Button>
  )}
  </div>
+ ) : review.status === 'PAID' ? (
+ <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
+  Semak pesanan, resit dan bukti callback bercanggah sebelum keputusan Finance. Transaksi asal sudah mempunyai rekod jualan.
+ </p>
  ) : (
  <div className="mt-3 flex flex-wrap gap-2">
  <Button

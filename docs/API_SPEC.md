@@ -408,6 +408,20 @@ order reference, amount in RM and reason. Candidates are a point-in-time
 diagnostic. `close_pos_shift_with_qr_review` still determines whether closure
 is allowed. Staff can open the existing original-order search from the dialog.
 
+### POST `/api/finance/fiuu-vt-reviews/import?mode=preview|record`
+
+Finance review roles can submit a UTF-8 `text/csv` Fiuu settlement report
+with native `H` and `D` records, or transaction export columns normalized
+to the template available in Finance. Files are limited to 512 KB and
+750 transaction rows. Preview returns exact-order classifications per row
+and a file SHA-256. Record requires the same SHA in `X-Fiuu-Preview-Sha`.
+The server rechecks role, organization, original order, merchant branch,
+amount, time and provider reference before recording supporting evidence.
+Repeated records are deduplicated under the original payment lock. The
+original payment state and financial records are unchanged. An uploaded file
+does not supply trusted final provider evidence. Exact order lookup shows
+the latest matched uploads to authorized Finance reviewers.
+
 ### GET `/api/cron/fiuu-vt-recover`
 
 Vercel Cron entry point for one-minute server recovery of durable VT `REPORTED`

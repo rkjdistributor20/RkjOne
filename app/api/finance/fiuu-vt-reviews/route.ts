@@ -109,8 +109,9 @@ export async function GET(request: Request) {
 
  const [quarantine, awaitingProvider] = await Promise.all([
   scope()
-   .eq('status', 'QUARANTINED')
+   .in('status', ['QUARANTINED', 'PAID'])
    .eq('fiuu_vt_review_required', true)
+   .is('fiuu_vt_review_resolved_at', null)
    .order('created_at', { ascending: true })
    .limit(limit),
   // Visibility only. A SALE error with no later result is not proof the
@@ -138,6 +139,12 @@ export async function GET(request: Request) {
  const overlaps = awaitingRows.filter((row) => quarantinedIds.has(row.id)).length;
  const rows = [...awaitingRows.filter((row) => !quarantinedIds.has(row.id)), ...quarantinedRows]
   .slice(0, limit);
+ const uploadedEvidence = orderId && rows[0]
+  ? await db.from('audit_logs').select('created_at,new_values')
+   .eq('organization_id', profile.organization_id).eq('entity_type', 'pos_online_payments')
+   .eq('entity_id', rows[0].id).eq('action', 'FIUU_VT_HQ_UPLOAD_MATCHED')
+   .order('created_at', { ascending: false }).limit(10)
+  : null;
  const reviews = rows.map((row) => {
  const deadline = row.expires_at ? Date.parse(row.expires_at) + 20 * 60_000 : Date.parse(row.created_at) + 35 * 60_000;
  return ({
@@ -161,6 +168,8 @@ export async function GET(request: Request) {
     : null
   : null,
  review_evidence: sanitizeEvidence(row.fiuu_vt_review_evidence),
+ imported_evidence: orderId && row.id === rows[0]?.id && !uploadedEvidence?.error
+  ? uploadedEvidence?.data?.map((entry) => ({ at: entry.created_at, evidence: sanitizeEvidence(entry.new_values) })) ?? [] : [],
  provider_transaction_id: row.provider_transaction_id,
  provider_confirmed_at: row.provider_confirmed_at,
  provider_confirmed_by: row.provider_confirmed_by,

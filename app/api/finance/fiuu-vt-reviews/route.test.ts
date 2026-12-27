@@ -20,13 +20,14 @@ function reviewQuery(rows: Record<string, unknown>[], count = rows.length) {
  const query = {
  select: vi.fn(),
   eq: vi.fn(),
+  in: vi.fn(),
   or: vi.fn(),
   lte: vi.fn(),
   is: vi.fn(),
  order: vi.fn(),
   limit: vi.fn(async () => ({ data: rows, error: null, count })),
  };
- for (const method of ['select', 'eq', 'or', 'lte', 'is', 'order'] as const) {
+ for (const method of ['select', 'eq', 'in', 'or', 'lte', 'is', 'order'] as const) {
   query[method].mockReturnValue(query);
  }
  return query;
@@ -35,7 +36,7 @@ function reviewQuery(rows: Record<string, unknown>[], count = rows.length) {
 function adminWithRows(rows: Record<string, unknown>[], awaitingRows: Record<string, unknown>[] = []) {
  const query = reviewQuery(rows);
  const awaitingQuery = reviewQuery(awaitingRows);
- const from = vi.fn().mockReturnValueOnce(query).mockReturnValueOnce(awaitingQuery);
+ const from = vi.fn().mockReturnValueOnce(query).mockReturnValueOnce(awaitingQuery).mockReturnValue(reviewQuery([]));
  return { admin: { from }, query, awaitingQuery };
 }
 
@@ -81,7 +82,7 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
  expect(JSON.stringify(body)).not.toContain('not-in-summary');
  expect(query.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
  expect(query.eq).toHaveBeenCalledWith('provider', 'fiuu_vt');
- expect(query.eq).toHaveBeenCalledWith('status', 'QUARANTINED');
+ expect(query.in).toHaveBeenCalledWith('status', ['QUARANTINED', 'PAID']);
  expect(query.eq).toHaveBeenCalledWith('fiuu_vt_review_required', true);
  });
 

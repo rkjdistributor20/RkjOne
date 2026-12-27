@@ -11453,6 +11453,10 @@ export type Database = {
         Args: { p_branch_ids: string[] }
         Returns: number
       }
+      import_pos_fiuu_vt_review_evidence: {
+        Args: { p_actor: string; p_source: string; p_sha: string; p_rows: Json; p_record: boolean }
+        Returns: Json
+      }
       inspect_pos_fiuu_vt_stalled_pending: {
         Args: { p_branch_codes: string[] }
         Returns: Json
