@@ -84,6 +84,28 @@ beforeEach(() => {
  mocks.recoverReportedFiuuVtPayment.mockResolvedValue('invalid_evidence');
 });
 
+describe('Fiuu VT reachability probe', () => {
+ it('checks branch access without triggering payment recovery or looking up a receipt', async () => {
+  const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn() };
+  query.select.mockReturnValue(query);
+  query.eq.mockReturnValue(query);
+  query.maybeSingle.mockResolvedValue({ data: payment('REPORTED', 'fiuu_vt'), error: null });
+  const from = vi.fn(() => query);
+  const rpc = vi.fn();
+  mocks.createAdminClient.mockReturnValue({ from, rpc });
+  const request = new Request(`http://localhost/api/pos/qr-payments/${PAYMENT_ID}?probe=1`);
+  const params = { params: Promise.resolve({ paymentId: PAYMENT_ID }) };
+  const response = await GET(request, params);
+  expect(await response.json()).toEqual({ id: PAYMENT_ID, orderId: 'RKJ_ORDER_001' });
+  expect(response.headers.get('cache-control')).toBe('no-store, private');
+  expect(mocks.recoverReportedFiuuVtPayment).not.toHaveBeenCalled();
+  expect(from).toHaveBeenCalledTimes(1);
+  expect(rpc).not.toHaveBeenCalled();
+  mocks.assertCanAccessPosBranch.mockRejectedValueOnce(new Error('Outside branch'));
+  expect((await GET(request, params)).status).toBe(403);
+ });
+});
+
 describe('Fiuu OPA reported recovery', () => {
  it('returns pending status without polling the provider from a customer GET', async () => {
   const query = {

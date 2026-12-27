@@ -41,7 +41,7 @@ function sanitizedCloudEcrResult(result: FiuuCloudEcrResponse): Json {
 }
 
 export async function GET(
- _request: Request,
+ request: Request,
  context: { params: Promise<{ paymentId: string }> }) {
  const profile = await getCurrentProfile();
  if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -63,6 +63,13 @@ export async function GET(
   return NextResponse.json(
    { error: err instanceof Error ? err.message : 'Akses cawangan ditolak' },
    { status: posAccessErrorStatus(err) });
+ }
+
+ if (new URL(request.url).searchParams.get('probe') === '1') {
+  if (data.provider !== 'fiuu_vt') return new NextResponse(null, { status: 404 });
+  return NextResponse.json({ id: data.id, orderId: data.provider_order_id }, {
+   headers: { 'Cache-Control': 'no-store, private' },
+  });
  }
 
  if (data.provider === 'fiuu' && data.status === 'REPORTED' && data.gateway_ref) {

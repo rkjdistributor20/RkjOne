@@ -5,7 +5,8 @@ import Image from 'next/image';
 import { toast } from 'sonner';
 import { ClientJsonError } from '@/lib/client/fetch-json';
 import { mytDateTime } from '@/lib/myt';
-import type { FiuuVtReceiptTiming, FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
+import { reportFiuuVtTiming, type FiuuVtReceiptTiming, type FiuuVtStatusReceiptTiming } from '@/lib/pos/fiuu-vt-receipt-timing';
+import { fiuuVtNetworkTransport, mayResumeFiuuVtStatus, noteFiuuVtOffline, type FiuuVtReconnect } from '@/lib/pos/fiuu-vt-reconnect';
 import { checkoutCartSnapshot, checkoutReceipt, readConfirmedFiuuVtReceipt, runCheckoutSingleFlight, storedQrSlotsBlockCheckoutCart } from '@/lib/pos/checkout-finalization';
 import { forgetResolvedOnlineCashAttempt, hasUnresolvedOnlineCashAttempt, rememberOnlineCashAttempt } from '@/lib/pos/online-cash-attempt';
 import { forgetQrCreateAttempt, getOrCreateQrCreateAttempt, hasUnresolvedQrCreateAttempt } from '@/lib/pos/qr-create-attempt';
@@ -22,6 +23,7 @@ import {
  findOriginalFiuuVtPayment,
  markFiuuVtAttemptLaunched,
  parkFiuuVtProviderErrorPayment,
+ probeFiuuVtPayment,
  PosQrPaymentError,
  releaseFiuuVtCashierAfterVoidLaunch,
  submitFiuuVtResult,
@@ -190,7 +192,7 @@ type FiuuVtCancellationPaymentIdentity = Pick<
 
 const FIUU_VT_STATUS_RETRY_MS = 25_000;
 const FIUU_VT_OFFLINE_STATUS_NOTICE =
- 'Fiuu VT melaporkan sambungan internet terputus. Selepas sambungan pulih, semak status rujukan asal sekali sahaja. Jangan caj semula.';
+ 'Fiuu VT melaporkan gangguan sambungan. Pulihkan internet tablet. Jika POS masih meminta tindakan, tekan Pulihkan QR sekali pada pesanan asal.';
 const FIUU_VT_QUEUE_QUIESCENCE_MS = 250;
 const FIUU_VT_NATIVE_RELEASE_WINDOW_MS = 90_000;
 const FIUU_VT_CLEANUP_UI_TIMEOUT_MS = 30_000;
@@ -700,15 +702,22 @@ export function PaymentDialog({
  const activeQrPaymentRef = useRef<ActiveQrPayment | null>(null);
  const vtServerPaidCompletionRef = useRef(new Set<string>());
  const vtReceiptTimingRef = useRef<{ paymentId: string; status: FiuuVtStatusReceiptTiming } | null>(null);
- const vtRecoveryStartedRef = useRef<{ id: string; at: number } | null>(null);
+ const vtRecoveryStartedRef = useRef<{ id: string; at: number; source: 'manual' | 'reconnect'; offlineAt?: number } | null>(null);
+ const vtReconnectRef = useRef<FiuuVtReconnect | null>(null);
+ const vtLastResumeRef = useRef<{ id: string; at: number } | null>(null);
+ const vtReportedRecoveryRef = useRef<{ id: string; outcome: 'hq' | 'released' } | null>(null);
  const receiptTimingEnabled = !trainingMode && deviceContext?.mode === 'PRODUCTION'
   && deviceContext.device?.branchId === branchId && Boolean(deviceContext.device.branchCode);
  const showFiuuVtReceipt = useCallback((paymentId: string, receipt: SaleResult) => {
   const measurement = vtReceiptTimingRef.current;
+  const recovery = vtRecoveryStartedRef.current?.id === paymentId ? vtRecoveryStartedRef.current : null;
   onSuccess(receipt, receiptTimingEnabled ? {
    paymentId,
    handedOffAt: Date.now(),
-   recoveryStartedAt: vtRecoveryStartedRef.current?.id === paymentId ? vtRecoveryStartedRef.current.at : undefined,
+   recoveryStartedAt: recovery?.at,
+   recoverySource: recovery?.source,
+   offlineAt: recovery?.offlineAt,
+   transport: fiuuVtNetworkTransport('connection' in navigator ? navigator.connection : undefined),
    status: measurement?.paymentId === paymentId ? measurement.status : null,
   } : undefined);
  }, [onSuccess, receiptTimingEnabled]);
@@ -2432,8 +2441,28 @@ export function PaymentDialog({
   try {
    const response = await fetchPosQrPayment(activePayment.id);
    if (activeQrPaymentIdRef.current !== activePayment.id) return null;
+   if (activePayment.integration === 'vt_app' && (response.payment.id !== activePayment.id
+    || response.payment.provider !== 'fiuu_vt' || response.payment.branch_id !== branchId
+    || response.payment.provider_order_id !== activePayment.providerOrderId
+    || Number(response.payment.amount_rm) !== activePayment.amountRm)) {
+    setQrPollError('Rekod pelayan tidak sepadan dengan pesanan asal. Rujuk HQ sebelum meneruskan.');
+    return null;
+   }
    if (activePayment.integration === 'vt_app') setLastQrRead({ id: activePayment.id, at: Date.now() });
    const status = response.payment.status;
+   const recovery = vtRecoveryStartedRef.current;
+   const outcome = response.payment.fiuu_vt_review_required ? 'hq'
+    : response.payment.fiuu_vt_cashier_released_at && status === 'PENDING' ? 'released' : null;
+   const observedAt = Date.now();
+   if (receiptTimingEnabled && outcome && recovery?.id === activePayment.id && observedAt - recovery.at <= 600_000
+    && (vtReportedRecoveryRef.current?.id !== activePayment.id || vtReportedRecoveryRef.current.outcome !== outcome)) {
+    vtReportedRecoveryRef.current = { id: activePayment.id, outcome };
+    reportFiuuVtTiming(activePayment.id, {
+     outcome, observedAt, recoveryStartedAt: recovery.at, recoverySource: recovery.source,
+     offlineAt: recovery.offlineAt,
+     transport: fiuuVtNetworkTransport('connection' in navigator ? navigator.connection : undefined),
+    });
+   }
    if (response.payment.fiuu_vt_cashier_released_at) {
     vtCashierReleasedPaymentRef.current = activePayment.id;
    }
@@ -2630,7 +2659,7 @@ export function PaymentDialog({
   } finally {
    if (manual) setCheckingQrStatus(false);
   }
- }, [activeQrPaymentMatchesCurrentCart, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, onSuccess, readActiveFiuuVtResult, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCart, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt]);
+ }, [activeQrPaymentMatchesCurrentCart, branchId, captureFiuuVtFinalizationSeal, clearCart, completeServerPaidFiuuVtCheckout, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, onOpenChange, onSuccess, readActiveFiuuVtResult, receiptTimingEnabled, releaseFiuuVtNativeState, removeStoredQrPayment, removeStoredQrPaymentFor, resetPaymentForm, retireCurrentFiuuVtCart, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt]);
 
  const processFiuuVtResult = useCallback(async (result: FiuuVtNativeCallbackResult) => {
   const webReceivedAt = Date.now();
@@ -2851,7 +2880,7 @@ export function PaymentDialog({
     }
     if (statusPayment.recoveryOnly) {
      verifyDrainAfterCallback = true;
-     setQrPollError('Keputusan belum muktamad. Pilih “Semak status di Fiuu VT” untuk menyemak rujukan asal.');
+     setQrPollError('Keputusan belum muktamad. Tekan Pulihkan QR untuk menyemak pesanan asal.');
      return;
     }
     try {
@@ -3259,15 +3288,37 @@ export function PaymentDialog({
    return outcome;
   }, [branchId, captureFiuuVtFinalizationSeal, drainAndReleaseDeferredFiuuVtNativeState, isFiuuVtFinalizationSealValid, latchCurrentFiuuVtCartRetirement, nativeCleanupKey, removeStoredQrPaymentFor, scheduleFiuuVtRecoveryRetry, showFiuuVtReceipt]);
 
-  const runActiveQrStatusCheck = useCallback(async (forceProviderStatus = true, cashierRequested = false) => {
+  const runActiveQrStatusCheck = useCallback(async (forceProviderStatus = true, cashierRequested = false, resume = false) => {
   if (!qrPayment) return;
   if (qrPayment.integration === 'vt_app') {
    if (!qrPayment.providerOrderId) return;
+   let serverStatusOnResume: QrPaymentStatus | null = null;
+   const reconnect = resume ? vtReconnectRef.current : null;
+   const automaticStatus = resume && receiptTimingEnabled && !qrPayment.recoveryOnly
+    && qrPayment.paymentMethod === 'QR' && qrPayment.cashAmountRm === 0
+    && !qrDisplayExpired && Date.parse(qrPayment.expiresAt) > Date.now()
+    && mayResumeFiuuVtStatus(reconnect, qrPayment.id, Date.now());
+   if (resume) {
+    if (navigator.onLine === false || document.visibilityState !== 'visible') return;
+    try {
+     const record = await probeFiuuVtPayment(qrPayment.id, AbortSignal.timeout(5_000));
+     if (activeQrPaymentIdRef.current !== qrPayment.id || record.id !== qrPayment.id
+      || record.orderId !== qrPayment.providerOrderId) return;
+    } catch {
+     return; // The regular poll still owns the next attempt after a failed probe.
+    }
+    if (reconnect?.paymentId === qrPayment.id && reconnect.onlineAt !== undefined
+     && vtRecoveryStartedRef.current?.id !== qrPayment.id) {
+     vtRecoveryStartedRef.current = { id: qrPayment.id, at: reconnect.onlineAt, source: 'reconnect', offlineAt: reconnect.offlineAt };
+    }
+    serverStatusOnResume = await reconcileQrPayment(qrPayment);
+    if (!automaticStatus || !shouldLaunchFiuuVtStatusAfterReconcile(serverStatusOnResume)) return;
+   }
    if (!cashierRequested && vtManualStatusPaymentIdRef.current === qrPayment.id) {
-    await reconcileQrPayment(qrPayment);
+    if (!resume) await reconcileQrPayment(qrPayment);
     return;
    }
-   if (!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id) {
+   if (!cashierRequested && !automaticStatus && vtOfflineStatusPaymentIdRef.current === qrPayment.id) {
     await reconcileQrPayment(qrPayment);
     return;
    }
@@ -3301,6 +3352,10 @@ export function PaymentDialog({
      }
       const nativeStatus = await readFiuuVtStatus();
       setVtNativeStatus(nativeStatus);
+      if (automaticStatus && (!nativeStatus.nativeAndroid || !nativeStatus.installed || !nativeStatus.trustedInstall
+       || nativeStatus.callbackRegistryRecoveryRequired || nativeStatus.resultAvailable
+       || nativeStatus.quarantineBlocksRelease || nativeStatus.pendingOrderId !== qrPayment.providerOrderId
+       || vtCallbackDrainInProgressRef.current || vtReviewRequiredRef.current)) return;
       if (nativeStatus.callbackRegistryRecoveryRequired) {
       if (qrPayment.recoveryOnly) {
        setOriginalQrReviewNotice('Daftar callback terminal perlu disemak oleh HQ. Rekod asal dikekalkan; jangan caj semula.');
@@ -3321,9 +3376,9 @@ export function PaymentDialog({
      // Always read RKJ's authoritative state before trusting a stale native
      // operation marker. A completed payment must recover its receipt instead
      // of waiting for the original SALE callback until QR expiry.
-     const serverStatus = await reconcileQrPayment(qrPayment);
+     const serverStatus = resume ? serverStatusOnResume : await reconcileQrPayment(qrPayment);
      if (!shouldLaunchFiuuVtStatusAfterReconcile(serverStatus)) return;
-     if (!cashierRequested && vtOfflineStatusPaymentIdRef.current === qrPayment.id) return;
+     if (!cashierRequested && !automaticStatus && vtOfflineStatusPaymentIdRef.current === qrPayment.id) return;
      if (vtCashierReleasedPaymentRef.current === qrPayment.id) {
       storeDeferredFiuuVtNativeCleanup(nativeCleanupKey, qrPayment.providerOrderId);
       await completeFiuuVtCashierCleanup(qrPayment.providerOrderId);
@@ -3365,6 +3420,13 @@ export function PaymentDialog({
      setQrPollError('Callback SALE belum tiba. Menyemak STATUS Fiuu VT tanpa menghantar SALE kedua...');
     }
     if (activeQrPaymentIdRef.current !== qrPayment.id) return;
+    if (automaticStatus) {
+     if (!reconnect || vtReconnectRef.current !== reconnect || navigator.onLine === false
+      || document.visibilityState !== 'visible' || Date.parse(qrPayment.expiresAt) <= Date.now()
+      || !dialogOpenRef.current || !activeQrPaymentMatchesCurrentCart(qrPayment)
+      || vtReviewRequiredRef.current || vtCallbackDrainInProgressRef.current) return;
+     reconnect.statusRequested = true;
+    }
     const parkUnlaunchedOriginal = cashierRequested && originalOrderCheck
      && nativeStatus.nativeAndroid && nativeStatus.installed && nativeStatus.trustedInstall
      && !nativeStatus.pendingOrderId && !nativeStatus.pendingOperation
@@ -3427,12 +3489,12 @@ export function PaymentDialog({
    return;
   }
   await reconcileQrPayment(qrPayment, true);
-  }, [completeFiuuVtCashierCleanup, nativeCleanupKey, processFiuuVtResult, qrDisplayExpired, qrPayment, quarantineActiveFiuuVtCallbackRegistry, readActiveFiuuVtResult, reconcileQrPayment]);
+  }, [activeQrPaymentMatchesCurrentCart, completeFiuuVtCashierCleanup, nativeCleanupKey, processFiuuVtResult, qrDisplayExpired, qrPayment, quarantineActiveFiuuVtCallbackRegistry, readActiveFiuuVtResult, receiptTimingEnabled, reconcileQrPayment]);
 
- const checkActiveQrStatus = useCallback((forceProviderStatus = true, cashierRequested = false): Promise<void> => {
+ const checkActiveQrStatus = useCallback((forceProviderStatus = true, cashierRequested = false, resume = false): Promise<void> => {
   if (!qrPayment || activeQrPaymentIdRef.current !== qrPayment.id) return Promise.resolve();
   return runCheckoutSingleFlight(statusCheckInFlightRef.current, qrPayment.id,
-   () => runActiveQrStatusCheck(forceProviderStatus, cashierRequested));
+   () => runActiveQrStatusCheck(forceProviderStatus, cashierRequested, resume));
  }, [qrPayment, runActiveQrStatusCheck]);
 
  const resumeDeferredFiuuVtCancellationRelease = useCallback((
@@ -3950,13 +4012,15 @@ export function PaymentDialog({
   }
   return runCheckoutSingleFlight(manualRecoveryInFlightRef.current, qrPayment.id, async () => {
    if (activeQrPaymentIdRef.current !== qrPayment.id || vtReviewRequiredRef.current) return;
+   const running = statusCheckInFlightRef.current.get(qrPayment.id);
+   if (running) return running;
    if (navigator.onLine === false) {
     setQrPollError('Pulihkan internet tablet. RKJ One akan menyemak rekod pelayan apabila sambungan kembali.');
     return;
    }
    if (vtRecoveryStartedRef.current?.id !== qrPayment.id
     || Date.now() - vtRecoveryStartedRef.current.at > 600_000) {
-    vtRecoveryStartedRef.current = { id: qrPayment.id, at: Date.now() };
+    vtRecoveryStartedRef.current = { id: qrPayment.id, at: Date.now(), source: 'manual' };
    }
    if (qrStatus === 'REPORTED') {
     await confirmReportedFiuuVt();
@@ -3982,7 +4046,7 @@ export function PaymentDialog({
    if (completed || cancelled) return;
    if (attempt >= 4) {
     setQrPollError(
-     'Bayaran berjaya tetapi resit belum dapat dimuktamadkan selepas beberapa cubaan. Tekan “Cuba sahkan automatik semula”; jangan caj pelanggan lagi.',
+     'Resit belum dapat dimuktamadkan. Tekan Pulihkan QR pada pesanan asal. Pelanggan tak perlu bayar sekali lagi.',
     );
     return;
    }
@@ -4019,12 +4083,20 @@ export function PaymentDialog({
    const remaining = Math.max(0, Math.ceil((new Date(qrPayment.expiresAt).getTime() - Date.now()) / 1000));
    if (active) setQrSecondsRemaining(remaining);
   };
-  const poll = async () => {
+  const poll = async (resume = false) => {
    if (polling) return;
    polling = true;
    try {
     if (!active) return;
     if (qrPayment.integration === 'vt_app') {
+      if (navigator.onLine === false) {
+       vtReconnectRef.current = noteFiuuVtOffline(vtReconnectRef.current, qrPayment.id, Date.now());
+       return;
+      }
+      if (resume || mayResumeFiuuVtStatus(vtReconnectRef.current, qrPayment.id, Date.now())) {
+       await checkActiveQrStatus(false, false, true);
+       return;
+      }
       let pendingResult: FiuuVtNativeCallbackResult | null;
       try {
        pendingResult = await readActiveFiuuVtResult(qrPayment.id);
@@ -4088,7 +4160,7 @@ export function PaymentDialog({
   };
 
   refreshCountdown();
-   void poll();
+   void poll(qrPayment.integration === 'vt_app');
   const countdownTimer = window.setInterval(refreshCountdown, 1000);
     const schedulePoll = () => {
      if (!active) return;
@@ -4099,13 +4171,26 @@ export function PaymentDialog({
      }, delay);
     };
     schedulePoll();
-   const resumePolling = () => {
+   const markOffline = () => {
+    if (qrPayment.integration !== 'vt_app' || activeQrPaymentIdRef.current !== qrPayment.id) return;
+    vtReconnectRef.current = noteFiuuVtOffline(vtReconnectRef.current, qrPayment.id, Date.now());
+   };
+   const resumePolling = (event: Event) => {
+     if (event.type === 'online' && navigator.onLine !== false && qrPayment.integration === 'vt_app') {
+      const reconnect = vtReconnectRef.current;
+      if (reconnect?.paymentId === qrPayment.id) reconnect.onlineAt ??= Date.now();
+     }
      if (document.visibilityState === 'visible') {
+      const now = Date.now();
+      if (event.type !== 'online' && vtLastResumeRef.current?.id === qrPayment.id
+       && now - vtLastResumeRef.current.at < 1_500) return;
+      vtLastResumeRef.current = { id: qrPayment.id, at: now };
       pollAttempt = 0;
       refreshCountdown();
-      void poll();
+      void poll(qrPayment.integration === 'vt_app');
      }
    };
+   window.addEventListener('offline', markOffline);
    window.addEventListener('online', resumePolling);
     window.addEventListener('focus', resumePolling);
     window.addEventListener('pageshow', resumePolling);
@@ -4115,6 +4200,7 @@ export function PaymentDialog({
    window.clearInterval(countdownTimer);
      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
     window.removeEventListener('online', resumePolling);
+    window.removeEventListener('offline', markOffline);
      window.removeEventListener('focus', resumePolling);
      window.removeEventListener('pageshow', resumePolling);
     document.removeEventListener('visibilitychange', resumePolling);

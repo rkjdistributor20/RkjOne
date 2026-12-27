@@ -11449,6 +11449,10 @@ export type Database = {
         Args: { p_branch_codes: string[]; p_run_status: number; p_metrics: Json }
         Returns: boolean
       }
+      handoff_stalled_fiuu_vt_sale: {
+        Args: { p_branch_ids: string[] }
+        Returns: number
+      }
       inspect_pos_fiuu_vt_stalled_pending: {
         Args: { p_branch_codes: string[] }
         Returns: Json
