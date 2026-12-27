@@ -18,6 +18,7 @@ const REVIEW_COLUMNS = `
  fiuu_vt_provider_error_count,
  fiuu_vt_provider_error_at,
  fiuu_vt_reconciliation_state,
+ fiuu_vt_review_archived_at,
  fiuu_vt_review_evidence,
  provider_transaction_id,
  provider_result,
@@ -78,6 +79,7 @@ export async function GET(request: Request) {
 
  const { searchParams } = new URL(request.url);
  const orderId = searchParams.get('orderId')?.trim().toUpperCase();
+ const archived = searchParams.get('archived') === '1' && !orderId;
  if (orderId !== undefined && !/^RKJ_[0-9A-F]{32}$/.test(orderId)) {
   return NextResponse.json({ error: 'Masukkan Order ID RKJ penuh.' }, { status: 400 });
  }
@@ -90,7 +92,8 @@ export async function GET(request: Request) {
   const query = db.from('pos_online_payments').select(REVIEW_COLUMNS, { count: 'exact' })
    .eq('organization_id', profile.organization_id)
    .eq('provider', 'fiuu_vt');
-  return orderId ? query.eq('provider_order_id', orderId) : query;
+  if (orderId) return query.eq('provider_order_id', orderId);
+  return archived ? query.not('fiuu_vt_review_archived_at', 'is', null) : query.is('fiuu_vt_review_archived_at', null);
  };
  const now = Date.now();
  const recentSaleError = new Date(now - 24 * 60 * 60 * 1000).toISOString();
@@ -107,17 +110,19 @@ export async function GET(request: Request) {
   ? 'fiuu_vt_cashier_released_at.not.is.null'
   : `and(fiuu_vt_cashier_released_at.not.is.null,or(expires_at.lte.${expiredAt},and(expires_at.is.null,created_at.lte.${stalledWithoutExpiryAt})))`;
 
- const [quarantine, awaitingProvider] = await Promise.all([
-  scope()
+ const scopedReviews = scope();
+ const reviewQueue = archived ? scopedReviews : orderId
+  ? scopedReviews.or('and(status.in.(QUARANTINED,PAID),fiuu_vt_review_required.eq.true,fiuu_vt_review_resolved_at.is.null),fiuu_vt_review_archived_at.not.is.null')
+  : scopedReviews
    .in('status', ['QUARANTINED', 'PAID'])
    .eq('fiuu_vt_review_required', true)
-   .is('fiuu_vt_review_resolved_at', null)
-   .order('created_at', { ascending: true })
-   .limit(limit),
+   .is('fiuu_vt_review_resolved_at', null);
+ const [quarantine, awaitingProvider] = await Promise.all([
+  reviewQueue.order('created_at', { ascending: true }).limit(limit),
   // Visibility only. A SALE error with no later result is not proof the
   // customer was not charged. Give HQ the original reference before the
   // cashier sends it to quarantine; never release the lane from this read.
-  scope()
+  archived ? Promise.resolve({ data: [], count: 0, error: null }) : scope()
    .eq('status', 'PENDING')
    .eq('fiuu_vt_review_required', false)
    .or(`and(fiuu_vt_cashier_released_at.is.null,or(${lockedAttention})),${releasedAttention}`)
@@ -160,6 +165,7 @@ export async function GET(request: Request) {
  automatic_status_matched: row.fiuu_vt_reconciliation_state === 'LATE_SUCCESS_REVIEW'
   && hasMatchedStatus(row.fiuu_vt_review_evidence, row.provider_result, row.provider_transaction_id),
  review_state: row.fiuu_vt_reconciliation_state,
+ archived_at: row.fiuu_vt_review_archived_at,
  operational_attention: row.status === 'PENDING'
   ? row.fiuu_vt_cashier_released_at
    ? { kind: 'RELEASED_PENDING' as const, attention_since: row.fiuu_vt_cashier_released_at, final_status_unknown: true as const }

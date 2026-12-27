@@ -180,9 +180,10 @@ export async function updateManualQrPayment(payload: {
  });
 }
 
-export async function fetchFiuuVtReviews(limit = 100, orderId?: string) {
+export async function fetchFiuuVtReviews(limit = 100, orderId?: string, archived = false) {
  const params = new URLSearchParams({ limit: String(limit) });
  if (orderId) params.set('orderId', orderId);
+ if (archived) params.set('archived', '1');
  return fetchJson<{ reviews: FiuuVtProviderErrorReview[]; pending_count: number }>(
  `/api/finance/fiuu-vt-reviews?${params}`,
  undefined,

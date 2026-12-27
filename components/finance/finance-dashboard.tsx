@@ -124,6 +124,7 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  const [fiuuVtReviews, setFiuuVtReviews] = useState<FiuuVtProviderErrorReview[]>([]);
  const [fiuuVtOrderId, setFiuuVtOrderId] = useState('');
  const [fiuuVtExactReviews, setFiuuVtExactReviews] = useState<FiuuVtProviderErrorReview[] | null>(null);
+ const [fiuuVtShowingArchive, setFiuuVtShowingArchive] = useState(false);
  const [fiuuVtSearching, setFiuuVtSearching] = useState(false);
  const [fiuuVtPendingCount, setFiuuVtPendingCount] = useState(0);
  const [resolvingReviewId, setResolvingReviewId] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
 
  async function lookupFiuuVtOrder() {
   if (fiuuVtSearching) return;
+  setFiuuVtShowingArchive(false);
   const order = fiuuVtOrderId.trim().toUpperCase();
   setFiuuVtExactReviews([]);
   if (!/^RKJ_[0-9A-F]{32}$/.test(order)) {
@@ -361,6 +363,21 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
    setFiuuVtExactReviews(matched.reviews.filter((review) => review.order_id === order));
   } catch (err) {
    toast.error(err instanceof Error ? err.message : 'Carian rujukan asal gagal.');
+  } finally {
+   setFiuuVtSearching(false);
+  }
+ }
+
+ async function showFiuuVtArchive() {
+  if (fiuuVtSearching) return;
+  setFiuuVtSearching(true);
+  try {
+   const archive = await fetchFiuuVtReviews(100, undefined, true);
+   setFiuuVtExactReviews(archive.reviews);
+   setFiuuVtOrderId('');
+   setFiuuVtShowingArchive(true);
+  } catch (err) {
+   toast.error(err instanceof Error ? err.message : 'Arkib Fiuu VT gagal dimuatkan.');
   } finally {
    setFiuuVtSearching(false);
   }
@@ -713,15 +730,17 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  <Button type="submit" variant="outline" disabled={fiuuVtSearching}>
   {fiuuVtSearching ? 'Mencari…' : 'Cari rujukan asal'}
  </Button>
+ {!fiuuVtShowingArchive && <Button type="button" variant="outline" disabled={fiuuVtSearching}
+  onClick={() => void showFiuuVtArchive()}>Lihat arkib</Button>}
  {fiuuVtExactReviews !== null && (
  <Button type="button" variant="ghost" disabled={fiuuVtSearching}
-  onClick={() => { setFiuuVtExactReviews(null); setFiuuVtOrderId(''); }}>
-  Kembali ke senarai
+  onClick={() => { setFiuuVtExactReviews(null); setFiuuVtOrderId(''); setFiuuVtShowingArchive(false); }}>
+  Kembali ke senarai aktif
  </Button>)}
  </form>
  {(fiuuVtExactReviews ?? fiuuVtReviews).length === 0 ? (
  <p className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">
- {fiuuVtSearching ? 'Mencari rujukan asal…' : fiuuVtExactReviews === null
+ {fiuuVtSearching ? 'Mencari rujukan asal…' : fiuuVtShowingArchive ? 'Arkib Fiuu VT kosong.' : fiuuVtExactReviews === null
   ? 'Tiada transaksi Fiuu VT menunggu semakan.'
   : 'Tiada rekod menunggu semakan untuk Order ID ini.'}
  </p>) : (
@@ -734,7 +753,8 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
  <p className="font-semibold">
  {review.branch?.branch_code ?? 'Cawangan'} - {review.branch?.branch_name ?? 'Tidak diketahui'}
  </p>
- {review.status === 'PAID'
+ {review.archived_at ? <Badge variant="outline">DIARKIBKAN · {mytDateTime(review.archived_at)} MYT</Badge>
+ : review.status === 'PAID'
  ? <Badge variant="outline">JUALAN DIREKOD · SEMAKAN MASIH TERBUKA</Badge>
  : review.status === 'QUARANTINED'
  ? <Badge variant="destructive">KUARANTIN</Badge>
@@ -794,7 +814,9 @@ export function FinanceDashboard({ recoveryOrder }: { recoveryOrder?: string } =
   </div>)}
  </details>}
 
- {review.status === 'PENDING' ? (
+ {review.archived_at ? (
+ <p className="mt-3 text-xs text-muted-foreground">Kes diarkibkan daripada senarai aktif. Rekod bayaran dan bukti masih tersedia.</p>
+ ) : review.status === 'PENDING' ? (
  <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
  {review.operational_attention?.kind === 'RELEASED_PENDING' ? (
  <p>

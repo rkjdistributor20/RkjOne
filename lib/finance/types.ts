@@ -127,6 +127,7 @@ export interface FiuuVtProviderErrorReview {
  error_count: number;
  error_at: string | null;
  review_state: string | null;
+ archived_at?: string | null;
  review_evidence: unknown;
  imported_evidence?: { at: string; evidence: unknown }[];
  automatic_status_matched?: boolean;

@@ -7002,6 +7002,7 @@ export type Database = {
           fiuu_vt_recovery_last_error: string | null
           fiuu_vt_recovery_next_at: string | null
           fiuu_vt_review_evidence: Json | null
+          fiuu_vt_review_archived_at: string | null
           fiuu_vt_review_required: boolean
           fiuu_vt_review_resolution: string | null
           fiuu_vt_review_resolution_note: string | null
@@ -7056,6 +7057,7 @@ export type Database = {
           fiuu_vt_recovery_last_error?: string | null
           fiuu_vt_recovery_next_at?: string | null
           fiuu_vt_review_evidence?: Json | null
+          fiuu_vt_review_archived_at?: string | null
           fiuu_vt_review_required?: boolean
           fiuu_vt_review_resolution?: string | null
           fiuu_vt_review_resolution_note?: string | null
@@ -7110,6 +7112,7 @@ export type Database = {
           fiuu_vt_recovery_last_error?: string | null
           fiuu_vt_recovery_next_at?: string | null
           fiuu_vt_review_evidence?: Json | null
+          fiuu_vt_review_archived_at?: string | null
           fiuu_vt_review_required?: boolean
           fiuu_vt_review_resolution?: string | null
           fiuu_vt_review_resolution_note?: string | null

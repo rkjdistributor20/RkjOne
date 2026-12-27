@@ -21,13 +21,14 @@ function reviewQuery(rows: Record<string, unknown>[], count = rows.length) {
  select: vi.fn(),
   eq: vi.fn(),
   in: vi.fn(),
+  not: vi.fn(),
   or: vi.fn(),
   lte: vi.fn(),
   is: vi.fn(),
  order: vi.fn(),
   limit: vi.fn(async () => ({ data: rows, error: null, count })),
  };
- for (const method of ['select', 'eq', 'in', 'or', 'lte', 'is', 'order'] as const) {
+ for (const method of ['select', 'eq', 'in', 'not', 'or', 'lte', 'is', 'order'] as const) {
   query[method].mockReturnValue(query);
  }
  return query;
@@ -83,7 +84,19 @@ describe('GET /api/finance/fiuu-vt-reviews', () => {
  expect(query.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
  expect(query.eq).toHaveBeenCalledWith('provider', 'fiuu_vt');
  expect(query.in).toHaveBeenCalledWith('status', ['QUARANTINED', 'PAID']);
+ expect(query.is).toHaveBeenCalledWith('fiuu_vt_review_archived_at', null);
  expect(query.eq).toHaveBeenCalledWith('fiuu_vt_review_required', true);
+ });
+
+ it('lists archived orders separately under Finance organization scope', async () => {
+  const archived_at = '2026-12-28T00:00:00Z';
+  const { admin, query } = adminWithRows([{ id: 'archived', status: 'QUARANTINED', fiuu_vt_review_archived_at: archived_at }]);
+  mocks.createAdminClient.mockReturnValue(admin);
+  const response = await GET(new Request('http://localhost/api/finance/fiuu-vt-reviews?archived=1'));
+  expect(await response.json()).toMatchObject({ pending_count: 1, reviews: [{ id: 'archived', archived_at }] });
+  expect(query.not).toHaveBeenCalledWith('fiuu_vt_review_archived_at', 'is', null);
+  expect(query.eq).toHaveBeenCalledWith('organization_id', PROFILE.organization_id);
+  expect(admin.from).toHaveBeenCalledTimes(1);
  });
 
  it('exposes expired locked SALE with STATUS errors to HQ without changing the payment', async () => {
