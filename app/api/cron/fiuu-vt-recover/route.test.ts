@@ -14,6 +14,7 @@ vi.mock('../../../../lib/supabase/admin', () => ({
  createAdminClient: mocks.createAdminClient,
 }));
 vi.mock('../../../../lib/pos/fiuu-vt-server', () => ({
+ FIUU_VT_MAX_BRANCHES: 38,
  getFiuuVtBranches: mocks.getFiuuVtBranches,
 }));
 vi.mock('../../../../lib/pos/fiuu-vt-reliability', () => ({

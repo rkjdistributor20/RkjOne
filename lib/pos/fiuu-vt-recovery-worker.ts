@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { getFiuuVtBranches } from './fiuu-vt-server';
+import { FIUU_VT_MAX_BRANCHES, getFiuuVtBranches } from './fiuu-vt-server';
 import { recoverReportedFiuuVtPayment } from './fiuu-vt-reliability';
 import { createAdminClient } from '../supabase/admin';
 
@@ -385,7 +385,7 @@ export async function runFiuuVtRecovery(): Promise<FiuuVtRecoveryRun> {
   const row = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
   const keys = ['examined', 'attention', 'deferred', 'truncatedBranches'] as const;
   if (error || !row || keys.some((key) => !Number.isInteger(row[key]) || Number(row[key]) < 0)
-   || Number(row.examined) > 36 * 100 || Number(row.truncatedBranches) > 36
+   || Number(row.examined) > FIUU_VT_MAX_BRANCHES * 100 || Number(row.truncatedBranches) > FIUU_VT_MAX_BRANCHES
    || Number(row.attention) + Number(row.deferred) !== Number(row.examined)) throw new Error('Invalid bounded observation');
   stalledPending = { examined: Number(row.examined), attention: Number(row.attention), deferred: Number(row.deferred), truncatedBranches: Number(row.truncatedBranches) };
  } catch {

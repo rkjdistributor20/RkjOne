@@ -5,7 +5,8 @@ export const FIUU_VT_PREVIEW_LATE_RECOVERY_MS = 24 * 60 * 60 * 1000;
 export const FIUU_VT_CASHIER_RELEASE_MIN_VERSION_CODE = 25;
 const RKJ_ONE_STAFF_ANDROID_PACKAGE = 'com.rkjone.staff';
 
-export const FIUU_VT_BRANCH_CODE_PATTERN = /^BR(00[1-9]|0[12]\d|03[0-6])$/;
+export const FIUU_VT_MAX_BRANCHES = 38;
+export const FIUU_VT_BRANCH_CODE_PATTERN = /^BR(00[1-9]|0[12]\d|03[0-8])$/;
 
 export function normalizeFiuuVtBranchCode(value: unknown): string | null {
  if (typeof value !== 'string') return null;

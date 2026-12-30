@@ -475,7 +475,7 @@ describe('Fiuu VT registered-branch gate', () => {
   expect(isFiuuVtCashierReleaseRuntimeReady()).toBe(false);
  });
 
- it.each(['*', 'BR037', 'BR001,', 'BR001,br001'])(
+ it.each(['*', 'BR039', 'BR001,', 'BR001,br001'])(
   'rejects malformed or duplicate cashier-release allowlist value %s',
   (allowlist) => {
    process.env.POS_FIUU_VT_CASHIER_RELEASE_BRANCHES = allowlist;
@@ -483,7 +483,7 @@ describe('Fiuu VT registered-branch gate', () => {
   },
  );
 
- it('allows only explicitly configured BR001-BR036 branches while the dedicated mode is active', () => {
+ it('allows only explicitly configured BR001-BR038 branches while the dedicated mode is active', () => {
   process.env.POS_QR_PAYMENT_MODE = 'fiuu_vt';
   process.env.POS_FIUU_VT_BRANCHES = ' br001,BR002,br036 ';
 
@@ -498,7 +498,7 @@ describe('Fiuu VT registered-branch gate', () => {
   expect(isFiuuVtEnabledForBranch('BR001')).toBe(false);
  });
 
- it.each(['*', 'ALL', 'BR01', 'BR000', 'BR037', 'BR0001', 'BR001,', ',BR001', 'BR001,,BR002'])(
+ it.each(['*', 'ALL', 'BR01', 'BR000', 'BR039', 'BR0001', 'BR001,', ',BR001', 'BR001,,BR002'])(
   'rejects wildcard or malformed allowlist value %s',
   (allowlist) => {
    process.env.POS_FIUU_VT_BRANCHES = allowlist;
@@ -515,7 +515,18 @@ describe('Fiuu VT registered-branch gate', () => {
   expect(normalizeFiuuVtBranchCode(' br001 ')).toBe('BR001');
   expect(normalizeFiuuVtBranchCode('BR036')).toBe('BR036');
   expect(normalizeFiuuVtBranchCode('BR000')).toBeNull();
-  expect(normalizeFiuuVtBranchCode('BR037')).toBeNull();
+  expect(normalizeFiuuVtBranchCode('BR037')).toBe('BR037');
+  expect(normalizeFiuuVtBranchCode('BR038')).toBe('BR038');
+  expect(normalizeFiuuVtBranchCode('BR039')).toBeNull();
+ });
+
+ it('enables Temerloh new sales only on both approved lists', () => {
+  process.env.POS_QR_PAYMENT_MODE = 'fiuu_vt';
+  process.env.POS_FIUU_VT_BRANCHES = 'BR036,BR037,BR038';
+  process.env.POS_FIUU_VT_CASHIER_RELEASE_BRANCHES = 'BR036,BR037';
+  expect(isFiuuVtNewSaleEnabledForBranch('BR037')).toBe(true);
+  expect(isFiuuVtEnabledForBranch('BR038')).toBe(true);
+  expect(isFiuuVtNewSaleEnabledForBranch('BR038')).toBe(false);
  });
 
  it('bounds validity', () => {
